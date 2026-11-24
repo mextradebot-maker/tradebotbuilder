@@ -255,8 +255,28 @@ def _vigilar_hijos(ctx, specs: list[dict]) -> None:
         _revisar_hijos(ctx, specs)
 
 
+def _errores_a_archivo(carpeta: str | None = None) -> str | None:
+    """Copia WARNING+ (con traza) del proceso web a <MTB_LOG_DIR|logs>/errores.log, rotado (1 MB x 5).
+    Motivo: el visor de EasyPanel solo muestra la cola reciente; un 503 de las 3 a.m. se perdia antes de revisarlo.
+    ponytail: solo el proceso web (donde ocurre el 503); los hijos de fondo siguen solo a stdout."""
+    from logging.handlers import RotatingFileHandler
+
+    ruta = os.path.join(carpeta or os.environ.get("MTB_LOG_DIR", "logs"), "errores.log")
+    try:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        h = RotatingFileHandler(ruta, maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    except OSError as e:  # sin permisos / disco: el servidor arranca igual, solo sin archivo
+        logging.warning("no se pudo abrir %s: %s", ruta, e)
+        return None
+    h.setLevel(logging.WARNING)
+    h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logging.getLogger().addHandler(h)
+    return ruta
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    _errores_a_archivo()
     ctx = multiprocessing.get_context("spawn")
     try:
         n = max(1, int(os.environ.get("REFRESCO_PROCESOS", "1")))

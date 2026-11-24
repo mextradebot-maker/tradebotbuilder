@@ -10,3 +10,6 @@ scratch/
 # scratch de agentes (reportes, diffs, pickles)
 .superpowers/
 backtesting/validar_laboratorio.json
+
+# trazas de errores del servidor (app._errores_a_archivo)
+logs/
