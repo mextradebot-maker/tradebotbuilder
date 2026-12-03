@@ -63,7 +63,7 @@ def derivar_diario(h1: pd.DataFrame) -> pd.DataFrame:
     return h1[COLS].resample("1D", label="left", closed="left").agg(_AGG).dropna(subset=["open"])
 
 
-def preparar_mt5(rates: pd.DataFrame, serie: str, ahora: pd.Timestamp) -> tuple[pd.DataFrame, dict]:
+def preparar_mt5(rates: pd.DataFrame, serie: str, ahora: pd.Timestamp, recortar: bool = True) -> tuple[pd.DataFrame, dict]:
     """Filas crudas de mt5.copy_rates_* (time, open, high, low, close, tick_volume, spread) -> velas listas para enviar:
     UTC, sin la vela aun abierta, alineadas, high/low corregidos para contener open/close, sin duplicados y recortadas al
     inicio real (inicio_real). Devuelve (DataFrame open/high/low/close/volume/spread, descartes por motivo)."""
@@ -82,7 +82,8 @@ def preparar_mt5(rates: pd.DataFrame, serie: str, ahora: pd.Timestamp) -> tuple[
     desc["invalidas"] = n - len(d)
     d = d.assign(high=d[["open", "high", "close"]].max(axis=1), low=d[["open", "low", "close"]].min(axis=1))
     n = len(d)
-    d = inicio_real(d)
+    if recortar:  # con una ventana corta (--desde) no hay "principio ralo" que recortar
+        d = inicio_real(d)
     desc["recortadas_al_inicio"] = n - len(d)
     desc["enviar"] = len(d)
     return d.astype("float64"), desc

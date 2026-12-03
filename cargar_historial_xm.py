@@ -8,6 +8,7 @@ Es seguro repetirlo o retomarlo: el servidor hace upsert.
 Uso (VPS, desde C:\\MTB):  python cargar_historial_xm.py                  # los 34 activos
                            python cargar_historial_xm.py XAUUSD EURUSD   # solo esos (nombres de la API)
                            python cargar_historial_xm.py --seco XAUUSD   # prepara y cuenta, sin enviar
+                           python cargar_historial_xm.py --desde=2026-11-05   # solo rellena el hueco desde esa fecha (UTC)
 Variables (.env): MTB_SERVICE_KEY (la misma del servidor), MTB_API_URL (por defecto https://mextradebot.com.mx),
 COLECTOR_MT5_PATH (por defecto C:\\MT5\\cuenta1\\terminal64.exe). Requiere "Max. de barras en el grafico" = Unlimited.
 """
@@ -26,10 +27,16 @@ SERIES = (("1H", "TIMEFRAME_H1"), ("15m", "TIMEFRAME_M15"))
 UA = "MTB-Colector/1.0"  # Cloudflare bloquea el User-Agent por defecto de urllib
 
 
-def leer_mt5(mt5, xm: str, tf) -> pd.DataFrame:
-    """Todo el historial del simbolo, anio por anio (un rango enorme de golpe a veces devuelve None)."""
+def leer_mt5(mt5, xm: str, tf, desde: datetime | None = None) -> pd.DataFrame:
+    """Todo el historial del simbolo, anio por anio (un rango enorme de golpe a veces devuelve None).
+    Con `desde` (--desde), solo esa ventana en una llamada, con 1 dia de margen por la hora del servidor."""
     mt5.symbol_select(xm, True)
     fin = datetime.now() + timedelta(days=1)  # naive: mt5 lo toma como UTC
+    if desde is not None:
+        r = mt5.copy_rates_range(xm, tf, desde - timedelta(days=1), fin)
+        if r is None:
+            raise RuntimeError(f"{xm}: copy_rates_range fallo desde {desde}: {mt5.last_error()}")
+        return pd.DataFrame(r)
     partes = []
     for y in range(2000, fin.year + 1):
         r = mt5.copy_rates_range(xm, tf, datetime(y, 1, 1), min(datetime(y + 1, 1, 1), fin))
@@ -60,6 +67,7 @@ def post(url: str, clave: str, cuerpo: dict, intentos: int = 4) -> dict:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     seco = "--seco" in sys.argv
+    desde = next((datetime.strptime(a.split("=", 1)[1], "%Y-%m-%d") for a in sys.argv[1:] if a.startswith("--desde=")), None)
     elegidos = [a for a in sys.argv[1:] if not a.startswith("--")]
     from dotenv import load_dotenv
     load_dotenv()
@@ -80,11 +88,11 @@ def main() -> None:
     ahora = pd.Timestamp.now(tz="UTC")
     for api, xm in activos.items():
         for serie, nombre_tf in SERIES:
-            crudo = leer_mt5(mt5, xm, getattr(mt5, nombre_tf))
+            crudo = leer_mt5(mt5, xm, getattr(mt5, nombre_tf), desde)
             if crudo.empty:
                 logging.warning("%s %s: sin datos en el MT5", api, serie)
                 continue
-            velas, desc = preparar_mt5(crudo, serie, ahora)
+            velas, desc = preparar_mt5(crudo, serie, ahora, recortar=desde is None)
             logging.info("%s (%s) %s: %s", api, xm, serie, desc)
             if velas.empty:
                 continue
