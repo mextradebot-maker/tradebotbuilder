@@ -13,9 +13,10 @@ def _iso(t):
 
 
 def _leer_db() -> tuple[list, list]:
+    from conectividad.almacen import T_CARGA  # velas_carga_xm con MTB_VELAS_FUENTE=xm; antes leia siempre la de Dukascopy
     from persistencia.conexion import get_conn
     with get_conn() as conn:
-        carga = conn.execute("SELECT simbolo, serie, desde, hasta, completa, actualizado_en FROM velas_carga "
+        carga = conn.execute(f"SELECT simbolo, serie, desde, hasta, completa, actualizado_en FROM {T_CARGA} "
                              "ORDER BY simbolo, serie").fetchall()
         largo = conn.execute("SELECT simbolo, temporalidad, calculado_en, velas FROM backtest_largo "
                              "ORDER BY simbolo, temporalidad").fetchall()
