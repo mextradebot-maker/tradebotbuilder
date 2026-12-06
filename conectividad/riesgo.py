@@ -16,8 +16,10 @@ order_calc_margin), así la misma fórmula sirve para forex, pares JPY, metales,
 índices y cripto sin tablas de tamaño de contrato escritas a mano.
 
 Los lotes se redondean HACIA ABAJO al step del broker: nunca se arriesga más
-que el % pedido. Si ni el lote mínimo cabe en el riesgo, la operación NO es
-viable (no se sube al mínimo en silencio) y se devuelve el capital mínimo.
+que el % pedido. Si el lote mínimo no cabe en el riesgo pedido, se sube a ese lote
+solo mientras el riesgo no pase del TOPE (ver tope_riesgo: 2 %/3 % de la regla, 10 % máximo
+absoluto, y bajo $300 de capital el tope sube al máximo para poder operar desde $50);
+más allá la operación NO es viable y se devuelve el capital mínimo.
 """
 
 import math
@@ -31,10 +33,27 @@ PCT_MAX_SL = 0.02  # tope de pérdida en el SL para scalping/intraday
 PCT_CIERRE_FORZADO = 0.03  # tope de riesgo al adaptar el lote minimo en Swing. OJO: desde el EA v1.25 Swing (SMC) YA NO tiene cierre forzado en -3 %;
 # queda como referencia de tamano (provisional), no como cota de perdida
 
+# Capital ajustable (5 dic 2026, pedido de Ricardo): ningun bot exige un capital fijo. Se opera desde $50; $300 es lo RECOMENDADO
+# (aguanta un drawdown), no un requisito. Con poco capital el lote minimo del broker arriesga mas que el 2 %/3 % habitual, asi que
+# bajo $300 el tope sube al techo absoluto; el alumno lo ajusta con su riesgo (InpRiskPercent) o con `riesgo_max_pct` (tope exacto).
+CAPITAL_MIN_OPERAR = 50.0
+CAPITAL_RECOMENDADO = 300.0
+PCT_ABS_MAX = 0.10  # techo absoluto por operacion (10 %): con dos perdidas seguidas ya se acerca al freno por drawdown (15 %)
 
-def tope_riesgo(temporalidad: str) -> float:
-    """Riesgo máximo por operación que la regla permite para esa temporalidad (fracción del capital)."""
-    return PCT_CIERRE_FORZADO if es_swing(temporalidad) else PCT_MAX_SL
+
+def tope_riesgo(temporalidad: str, capital: float | None = None, pct: float | None = None, riesgo_max: float | None = None) -> float:
+    """Riesgo máximo por operación (fracción del capital) que se acepta al dimensionar.
+
+    riesgo_max: tope exacto que fijó el alumno (manda, dentro de 0..PCT_ABS_MAX). Si no, el de la regla (2 % con SL, 3 % swing),
+    que sube al techo con capital < CAPITAL_RECOMENDADO y a lo que el alumno pidió como riesgo (`pct`) si es mayor."""
+    if riesgo_max is not None:
+        return min(max(riesgo_max, 0.0), PCT_ABS_MAX)
+    tope = PCT_CIERRE_FORZADO if es_swing(temporalidad) else PCT_MAX_SL
+    if capital is not None and capital < CAPITAL_RECOMENDADO:
+        tope = PCT_ABS_MAX
+    if pct:
+        tope = max(tope, min(pct, PCT_ABS_MAX))
+    return tope
 
 
 @dataclass(frozen=True)
@@ -66,6 +85,11 @@ def dimensionar(capital: float, pct: float, costo_1_lote: float,
     if capital <= 0 or pct <= 0 or costo_1_lote <= 0:
         return Lotaje(0.0, False, "capital, % de riesgo o costo por lote inválido", 0.0)
 
+    if capital < CAPITAL_MIN_OPERAR:
+        return Lotaje(0.0, False, f"Capital insuficiente (${capital:,.2f}): el mínimo para operar es ${CAPITAL_MIN_OPERAR:,.0f} "
+                                  f"(recomendado ${CAPITAL_RECOMENDADO:,.0f} para aguantar un drawdown)", CAPITAL_MIN_OPERAR)
+    if pct_tope is not None:
+        pct = min(pct, pct_tope)  # el riesgo pedido nunca pasa del tope (p. ej. alumno que fijo un tope menor)
     capital_minimo = vol_min * costo_1_lote / pct
     pasos = math.floor(capital * pct / costo_1_lote / vol_step + 1e-9)
     lotes = round(min(pasos * vol_step, vol_max), 8)
@@ -97,8 +121,8 @@ def calcular_lotes(simbolo: str, capital: float, temporalidad: str, precio_entra
 
     if es_swing(temporalidad):
         pct = PCT_RIESGO_SWING if pct_riesgo is None else pct_riesgo
-        if pct > PCT_MAX_SWING:
-            raise ValueError(f"Swing permite máximo {PCT_MAX_SWING:.0%} de riesgo, se pidió {pct:.1%}")
+        if pct > PCT_ABS_MAX:
+            raise ValueError(f"El riesgo máximo por operación es {PCT_ABS_MAX:.0%}, se pidió {pct:.1%}")
         # ponytail: margen calculado como BUY; en XM el margen de SELL es el mismo
         costo = mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, simbolo, 1.0, precio_entrada)
         if not costo or costo <= 0:
@@ -106,10 +130,11 @@ def calcular_lotes(simbolo: str, capital: float, temporalidad: str, precio_entra
     else:
         if sl_precio is None:
             raise ValueError("sl_precio requerido para scalping/intraday")
-        pct = min(PCT_RIESGO_DEFAULT if pct_riesgo is None else pct_riesgo, PCT_MAX_SL)
+        pct = min(PCT_RIESGO_DEFAULT if pct_riesgo is None else pct_riesgo, PCT_ABS_MAX)
         costo = perdida_por_lote(precio_entrada, sl_precio, info.trade_tick_size, info.trade_tick_value)
 
-    return dimensionar(capital, pct, costo, info.volume_min, info.volume_max, info.volume_step, pct_tope=tope_riesgo(temporalidad))
+    return dimensionar(capital, pct, costo, info.volume_min, info.volume_max, info.volume_step,
+                       pct_tope=tope_riesgo(temporalidad, capital, pct))
 
 
 def demo() -> None:
@@ -163,6 +188,35 @@ def demo() -> None:
     # con capital grande el riesgo efectivo es el pedido, no el tope
     r = dimensionar(10_000, 0.01, 1_000.0, mn, mx, st, pct_tope=0.02)
     assert r.lotes == 0.10 and abs(r.riesgo_efectivo - 0.01) < 1e-9, r
+
+    # Capital ajustable (5 dic 2026): se opera desde $50. EURUSD, SL 30 pips = $300 por lote -> 0.01 lote pierde $3 = 6 % de $50.
+    costo30 = perdida_por_lote(1.1050, 1.1020, 0.00001, 1.0)
+    r = dimensionar(50, 0.02, costo30, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 50, 0.02))
+    assert r.viable and r.lotes == 0.01 and abs(r.riesgo_efectivo - 0.06) < 1e-9, r
+    # con $300 o mas el tope vuelve a ser el de la regla (2 %): un lote minimo que arriesga 3.3 % NO abre
+    assert tope_riesgo("Scalping 15m", 300, 0.02) == 0.02 and tope_riesgo("Swing (M)", 10_000) == 0.03
+    assert not dimensionar(300, 0.02, 1000.0, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 300, 0.02)).viable
+    # el techo absoluto manda: con $50 y SL de $1,000/lote el minimo arriesgaria 20 % -> no abre y dice que hacen falta $100 (10 %)
+    r = dimensionar(50, 0.02, 1000.0, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 50, 0.02))
+    assert not r.viable and "100.00" in r.motivo, r
+    # el alumno fija su tope exacto: con 3 % el minimo de $50 (6 %) ya no cabe aunque el capital sea bajo
+    r = dimensionar(50, 0.02, costo30, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 50, 0.02, riesgo_max=0.03))
+    assert not r.viable, r
+    # y con tope de 6 % si cabe; un tope mayor al techo se recorta al 10 %
+    assert dimensionar(50, 0.02, costo30, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 50, 0.02, riesgo_max=0.06)).viable
+    assert tope_riesgo("Scalping 15m", 50, riesgo_max=0.5) == PCT_ABS_MAX
+    # el alumno pide 5 % de riesgo con capital grande: lo respeta (2 % era el tope fijo antes), nunca mas del techo
+    r = dimensionar(10_000, 0.05, 500.0, mn, mx, st, pct_tope=tope_riesgo("Intraday 1H", 10_000, 0.05))
+    assert r.lotes == 1.0 and abs(r.riesgo_efectivo - 0.05) < 1e-9, r
+    assert tope_riesgo("Intraday 1H", 10_000, 0.9) == PCT_ABS_MAX
+    # un tope menor al riesgo pedido recorta el riesgo pedido: nunca se arriesga mas que el tope del alumno
+    r = dimensionar(10_000, 0.02, 500.0, mn, mx, st, pct_tope=0.01)
+    assert r.lotes == 0.2 and abs(r.riesgo_efectivo - 0.01) < 1e-9, r
+
+    # el piso es $50: debajo no se opera aunque el lote minimo cupiera
+    r = dimensionar(49.99, 0.02, 10.0, mn, mx, st, pct_tope=PCT_ABS_MAX)
+    assert not r.viable and "$50" in r.motivo and r.capital_minimo == CAPITAL_MIN_OPERAR, r
+    assert dimensionar(50, 0.02, 10.0, mn, mx, st, pct_tope=PCT_ABS_MAX).viable
 
     # Tope del broker
     r = dimensionar(10_000_000, 0.01, 10.0, mn, mx, st)

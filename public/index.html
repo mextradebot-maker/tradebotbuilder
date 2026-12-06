@@ -1298,7 +1298,8 @@ window.renderMasterTraderPanel = function() {
 const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membresía. Vacía = "Contacta a MexTradeBot…" sin botón.
 (function () {
   'use strict';
-  const MONTO_MIN = 300, MONTO_DEMO = 10000, TIMEOUT_MS = 150000; // la compilación tarda 10-120 s
+  const MONTO_MIN = 50, MONTO_RECOMENDADO = 300, MONTO_DEMO = 10000, // mismo piso que conectividad/riesgo.py CAPITAL_MIN_OPERAR; $300 se recomienda, no se exige
+ TIMEOUT_MS = 150000; // la compilación tarda 10-120 s
   const ctx = () => window.MTB_FICHA_CTX, $ = id => document.getElementById(id), esc = window.esc;
   let st = null, ov = null, opener = null, ctrl = null, tgEnviado = false;
   let pendiente = leerHash(); // se lee al cargar, antes de que el router reescriba el hash
@@ -1365,7 +1366,8 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
   function calcular(sim, temp, M, swing) {
     const e = calcDatos && calcDatos.especificaciones[sim], s = calcDatos && calcDatos.stops.find(x => x.s === sim && x.t === temp);
     if (!e || !s || !M) return null;
-    const pref = swing ? 0.01 : 0.02, tope = swing ? 0.03 : 0.02; // mismo criterio que conectividad/riesgo.py
+    // mismo criterio que conectividad/riesgo.py: tope 2 % (SL) / 3 % (swing); con menos de $300 sube al techo de 10 % para poder operar desde $50
+    const pref = swing ? 0.01 : 0.02, tope = M < MONTO_RECOMENDADO ? 0.10 : (swing ? 0.03 : 0.02);
     const std = e.vol_min * s.med, micro = std * MICRO_FACTOR, amplio = e.vol_min * s.p75 * MICRO_FACTOR;
     if (std / M <= pref) return { ok: true, cuenta: 'Ultra Low Standard', lote: String(e.vol_min), perdida: std, riesgo: std / M, amplio: e.vol_min * s.p75 };
     if (micro / M <= tope) return { ok: true, cuenta: 'Ultra Low Micro', lote: '0.1', perdida: micro, riesgo: micro / M, amplio };
@@ -1377,7 +1379,7 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
     const c = st.estrategia === VM ? { vm: true, ok: true, cuenta: 'Ultra Low Micro' } : calcular(st.simbolo, st.temporalidad, M, swing);
     box.innerHTML = !c ? 'Cargando la calculadora de capital…'
       : c.vm ? `<p><strong>Cuenta XM que debes abrir: ${c.cuenta}</strong></p><p>El stop de esta estrategia es el 2% del precio; con el lote mínimo de Micro (10 veces menor que Standard) es como mejor cabe tu monto.</p>`
-      : c.ok ? `<p><strong>Cuenta XM que debes abrir: ${c.cuenta}</strong></p><p>Con ${dinero(M)}, el lote mínimo (${c.lote}) pierde unos ${dinero(c.perdida)} (${(c.riesgo * 100).toFixed(2)}% de tu monto) si toca el stop típico de ${esc(st.simbolo)} en ${esc(st.temporalidad)}; con los stops más amplios, hasta unos ${dinero(c.amplio)}. El servidor ajusta el lotaje a tu monto sin pasar de ese mínimo.</p><p class="ag-muted">El tipo de cuenta se elige al abrirla en XM y no se puede cambiar después.</p>`
+      : c.ok ? `<p><strong>Cuenta XM que debes abrir: ${c.cuenta}</strong></p><p>Con ${dinero(M)}, el lote mínimo (${c.lote}) pierde unos ${dinero(c.perdida)} (${(c.riesgo * 100).toFixed(2)}% de tu monto) si toca el stop típico de ${esc(st.simbolo)} en ${esc(st.temporalidad)}; con los stops más amplios, hasta unos ${dinero(c.amplio)}. El servidor ajusta el lotaje a tu monto sin pasar de ese mínimo.</p>${M < MONTO_RECOMENDADO ? `<p class="ag-muted">Con menos de ${dinero(MONTO_RECOMENDADO)} una sola pérdida pesa más en tu cuenta. Puedes operar desde ${dinero(MONTO_MIN)}, pero ${dinero(MONTO_RECOMENDADO)} es lo recomendado para aguantar una racha de pérdidas.</p>` : ''}<p class="ag-muted">El tipo de cuenta se elige al abrirla en XM y no se puede cambiar después.</p>`
       : `<p><strong>${dinero(M)} no alcanza para ${esc(st.simbolo)} en ${esc(st.temporalidad)}</strong></p><p>Aun con una cuenta Ultra Low Micro necesitas al menos ${dinero(c.capMin)} para que el lote mínimo no pase del riesgo permitido. Sube tu monto o elige otra temporalidad.</p>`;
     box.dataset.cuenta = c && c.ok ? c.cuenta : '';
   }
@@ -1478,7 +1480,7 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
 <div id="mfRiesgo" class="mf-alert mf-alert-risk" aria-live="polite" hidden><p id="mfRiesgoTxt"></p><label class="mf-check"><input type="checkbox" id="mfRiesgoOk"${st.riesgoOk ? ' checked' : ''}> Entiendo el riesgo</label></div>
 <fieldset class="mf-field"><legend class="mf-label">Modo</legend><div class="mf-seg">${modos}</div></fieldset>
 <div id="mfLicencia" aria-live="polite"></div>
-<div class="mf-field"><label class="mf-label" for="mfMonto">Monto a operar (USD)</label><input id="mfMonto" type="number" min="${MONTO_MIN}" step="any" inputmode="decimal" autocomplete="off" value="${esc(st.monto)}" aria-describedby="mfMontoAyuda mfMontoErr"><p id="mfMontoAyuda" class="ag-muted">Mínimo $300. El robot opera sobre el menor entre este monto y el balance de tu cuenta.</p><p id="mfMontoErr" class="ag-muted mf-no" hidden>El monto mínimo es $300.</p></div>
+<div class="mf-field"><label class="mf-label" for="mfMonto">Monto a operar (USD)</label><input id="mfMonto" type="number" min="${MONTO_MIN}" step="any" inputmode="decimal" autocomplete="off" value="${esc(st.monto)}" aria-describedby="mfMontoAyuda mfMontoErr"><p id="mfMontoAyuda" class="ag-muted">Mínimo ${dinero(MONTO_MIN)}; se recomiendan ${dinero(MONTO_RECOMENDADO)} o más. El robot opera sobre el menor entre este monto y el balance de tu cuenta.</p><p id="mfMontoErr" class="ag-muted mf-no" hidden>El monto mínimo es ${dinero(MONTO_MIN)}.</p></div>
 <div id="mfCalc" class="mf-alert mf-alert-info" aria-live="polite" hidden></div>
 </section>
 <section class="mf-step"><h3><span class="mf-num" aria-hidden="true">2</span>Cómo va a operar</h3><p class="ag-muted">Definidos por el Master Trader, no editables</p><div id="mfReglas"></div></section>

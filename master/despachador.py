@@ -26,7 +26,7 @@ TF_SWING = ("Swing (S)", "Swing (M)")
 
 def ttl_orden_s(temporalidad: str) -> int:
     return TTL_ORDEN_POR_TF.get(temporalidad, TTL_ORDEN_DEFAULT_S)
-PCT_MAX = 2.0       # mismo tope que conectividad.riesgo.PCT_MAX_SL
+PCT_MAX = 2.0       # riesgo por operacion por defecto (%) cuando el robot no manda el suyo; el alumno puede pedir mas (hasta conectividad.riesgo.PCT_ABS_MAX)
 
 
 def _ahora() -> datetime:
@@ -172,13 +172,22 @@ def recibir_candidato_vela_medianoche(repo, simbolo: str, pdh: float, dia_anteri
     return {"aperturas": aperturas, "robots": len(robots)}
 
 
+def _tope(est: dict, temporalidad: str, riesgo_pct: float) -> float:
+    """Tope de riesgo (fraccion) de ESTE robot: lo que el alumno fijo (`riesgo_max_pct` en el pulso, opcional) o el de la regla,
+    que sube con poco capital (< $300) y con el riesgo que el alumno pidio. Ver conectividad.riesgo.tope_riesgo."""
+    from conectividad.riesgo import tope_riesgo
+    rm = est.get("riesgo_max_pct")
+    return tope_riesgo(temporalidad, float(est["balance"]), riesgo_pct / 100.0, None if rm in (None, "") else float(rm) / 100.0)
+
+
 def _lotes(est: dict, orden: dict, riesgo_pct: float) -> tuple[float, str]:
-    from conectividad.riesgo import dimensionar, tope_riesgo
+    from conectividad.riesgo import dimensionar
     costo = abs(orden["entrada"] - orden["stop"]) / float(est["tick_size"]) * float(est["tick_value"])
-    # adaptable al capital: si el lote minimo no cabe en el riesgo pedido, sube hasta el tope de la regla (2 % con SL, 3 % swing)
+    # adaptable al capital: si el lote minimo no cabe en el riesgo pedido, sube hasta el tope (2 % con SL, 3 % swing; hasta 10 % con
+    # menos de $300 o si el alumno lo pidio) -- asi un robot opera desde $50 sin un capital minimo fijo
     lot = dimensionar(float(est["balance"]), riesgo_pct / 100.0, costo,
                       float(est["vol_min"]), float(est["vol_max"]), float(est["vol_step"]),
-                      pct_tope=tope_riesgo(orden["temporalidad"]))
+                      pct_tope=_tope(est, orden["temporalidad"], riesgo_pct))
     return (lot.lotes, "") if lot.viable else (0.0, lot.motivo or "capital insuficiente para el lote minimo")
 
 
@@ -277,9 +286,12 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
         repo.guardar_cuenta(cuenta, pico, c.get("halt"))
         return {"orden": _publica(orden, temporalidad), "cierre": None, "estado": "reentrega", "motivos": []}
 
-    base = float(est.get("riesgo_pct") or PCT_MAX)
+    from conectividad.riesgo import PCT_ABS_MAX
+    base = min(float(est.get("riesgo_pct") or PCT_MAX), PCT_ABS_MAX * 100)  # el alumno elige su riesgo; el techo absoluto es el de la regla
     es_swing_express = orden.get("estrategia") == "swing_express"
-    riesgo_pct_compuerta = 0.0 if es_swing_express else min(base, PCT_MAX)
+    riesgo_pct_compuerta = 0.0 if es_swing_express else base
+    # con poco capital el lote minimo arriesga mas que el 2 % nominal: el limite de riesgo abierto se escala (2 posiciones al tope)
+    cfg = {"riesgo_abierto_max_pct": max(compuerta.CFG["riesgo_abierto_max_pct"], 2 * _tope(est, temporalidad, base) * 100), **(cfg or {})}
     rr = None
     if orden.get("tp") and orden["entrada"] != orden["stop"]:
         rr = abs(orden["tp"] - orden["entrada"]) / abs(orden["entrada"] - orden["stop"])
@@ -289,7 +301,7 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
         repo.marcar(orden["orden_id"], "bloqueada", "; ".join(v["motivos"]))
         return {"orden": None, "cierre": None, "estado": "bloqueada", "motivos": v["motivos"]}
     # ponytail: lote fijo para swing_express (sin SL real que dimensionar); _lotes() para el resto
-    lotes, motivo = (0.01, "") if es_swing_express else _lotes(est, orden, min(base * v["factor"], PCT_MAX))
+    lotes, motivo = (0.01, "") if es_swing_express else _lotes(est, orden, base * v["factor"])
     if lotes <= 0:
         repo.marcar(orden["orden_id"], "sin_lotes", motivo)
         return {"orden": None, "cierre": None, "estado": "sin_lotes", "motivos": [motivo]}
@@ -781,6 +793,17 @@ def demo() -> None:
     recibir_oportunidades(repo2, "EURUSD", "Scalping 15m", [setup], 1, 1.1, t0)
     r = pulso(repo2, 7, 111, "EURUSD", "Scalping 15m", {**est, "balance": 10, "equity": 10}, ahora=t0)
     assert r["estado"] == "sin_lotes", r
+    # 8b. capital ajustable: desde $50 opera con el lote minimo (SL de 30 pips = $3 = 6 % de $50, sobre el 2 % nominal), el alumno
+    # puede fijar su tope (riesgo_max_pct) y debajo de $50 no se opera
+    ancho = {**setup, "entrada": 1.1, "stop": 1.097, "tp": 1.106}
+    for bal, extra, esperado in ((50, {}, "entregada"), (50, {"riesgo_max_pct": 3}, "sin_lotes"), (50, {"riesgo_max_pct": 6}, "entregada"),
+                                 (49, {}, "sin_lotes"), (300, {}, "entregada")):
+        repo_p = MemRepo(activados=[(7, "EURUSD", "Scalping 15m", 111)])
+        recibir_oportunidades(repo_p, "EURUSD", "Scalping 15m", [ancho], 1, 1.1, t0)
+        r = pulso(repo_p, 7, 111, "EURUSD", "Scalping 15m", {**est, "balance": bal, "equity": bal, **extra}, ahora=t0)
+        assert r["estado"] == esperado, (bal, extra, r)
+        if esperado == "entregada":
+            assert abs(r["orden"]["lotes"] - (0.01 if bal == 50 else 0.02)) < 1e-9, (bal, r)   # $300 al 2 %: $6 / $300 = 0.02
     # 9. expira: una orden que nadie recoge a tiempo no se entrega; a tiempo = 20 min en 15m (no 5): sobrevive a una caida corta del API
     repo3 = MemRepo(activados=[(7, "EURUSD", "Scalping 15m", 111)])
     recibir_oportunidades(repo3, "EURUSD", "Scalping 15m", [setup], 1, 1.1, t0)

@@ -391,7 +391,7 @@ def demo() -> None:
         api_lic._pedir_compilacion = lambda u, k, t, p=None: (pedidos.append((t, p)), (b"EX5P", compilador_nuevo["si"]))[1]
         ficha = {"simbolo": "XAUUSD", "temporalidad": "Intraday 1H", "modo": "demo", "capital": "10000"}
         assert procesar_mi_robot(ficha, {}) == (401, {"error": "sesion"})
-        for malo in ({"capital": "299"}, {"capital": "mil"}, {"modo": "vip"}, {"simbolo": 'XAUUSD";'},
+        for malo in ({"capital": "49"}, {"capital": "mil"}, {"modo": "vip"}, {"simbolo": 'XAUUSD";'},
                      {"temporalidad": "Swing"}, {"simbolo": None}):
             assert procesar_mi_robot({**ficha, **malo}, con)[0] == 400, malo
         assert pedidos == []  # nada invalido llega al compilador
