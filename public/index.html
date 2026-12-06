@@ -316,7 +316,7 @@ function nombreRobotLegible(r){ return esc(String(r).replace(/\\_/g, '_')); }
 function badgeActivo(a){
   var op = window.MTB_OPORT_DET && window.MTB_OPORT_DET[a.simbolo];
   if (op) {
-    var txt = op.vela ? 'Vela de Medianoche &middot; candidato de hoy' : 'Setup vigente &middot; ' + esc(op.temporalidad) + ' / ' + (op.direccion === 'compra' ? 'Compra' : 'Venta');
+    var txt = 'Oportunidad viable &middot; ' + (op.setups.length ? op.setups.map(function(x){ return esc(x.temporalidad) + ' / ' + (x.direccion === 'compra' ? 'Compra' : 'Venta'); }).join(', ') : 'Vela de Medianoche');
     return '<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold border border-emerald-500/20"><span class="mtb-dot"></span>' + txt + '</span>';
   }
   if (a.viable) {
@@ -411,7 +411,9 @@ window.MTB_OPORT = null;
 function mtbOp(f, porSimbolo){ var o = window.MTB_OPORT; return o && ((!porSimbolo && o[f.simbolo + '|' + f.temporalidad]) || (porSimbolo && o[f.simbolo])) ? 0 : 1; }
 function mtbCargarOportunidades(){
   fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
-    var s = {}, det = {}; (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; det[x.simbolo] = x; }); (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; if (!det[c.simbolo]) det[c.simbolo] = { vela: true }; });
+    var s = {}, det = {}, mk = function(k){ return det[k] = det[k] || { setups: [], vela: false }; };
+    (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; mk(x.simbolo).setups.push(x); });
+    (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; mk(c.simbolo).vela = true; });
     window.MTB_OPORT = s; window.MTB_OPORT_DET = det;
     if (window.MTB_CATALOGO && window.MTB_FILAS_CATALOGO && window.mtbMejoresPorSimbolo) window.MTB_CATALOGO.activos_todos = window.mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO);
     ['renderCatalogo', 'renderActivosAnalizados'].forEach(function(n){ if (typeof window[n] === 'function') try { window[n](); } catch (e) {} });
@@ -692,10 +694,13 @@ function tarjetaResumenHtml(a){
   var setups = (a.n_setups != null) ? esc(a.n_setups) + ' setups' : '0 setups';
   var desc = esc(a.descripcion_larga || 'Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días.');
   var opd = window.MTB_OPORT_DET && window.MTB_OPORT_DET[a.simbolo];
-  var verd = opd ? '<span class="mtb-verdict v-rec">' + mtbI('check') + (opd.vela ? 'Vela de Medianoche: candidato de hoy' : 'Setup vigente &middot; ' + esc(opd.temporalidad) + ' / ' + (opd.direccion === 'compra' ? 'Compra' : 'Venta') + ' &middot; entrada ' + opd.entrada + ' &middot; stop ' + opd.stop) + '</span>' : verdictBadgeHtml(a.veredicto || 'INSUFICIENTE');
+  var verd = opd ? '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Oportunidades viables</span>' : verdictBadgeHtml(a.veredicto || 'INSUFICIENTE');
+  // temporalidades validas con setup vigente: cada una abre su descarga; la tarjeta entera abre la primera
+  var chipsOp = opd ? '<div class="flex flex-wrap gap-2 pt-2">' + (opd.setups.length ? opd.setups.map(function(x){ return '<button type="button" class="mtb-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 border border-emerald-500/30" data-ficha-simbolo="' + sim + '" data-ficha-temporalidad="' + esc(x.temporalidad) + '">' + esc(x.temporalidad) + ' / ' + (x.direccion === 'compra' ? 'Compra' : 'Venta') + ' &middot; entrada ' + x.entrada + ' &middot; stop ' + x.stop + '</button>'; }).join('') : '<span class="text-xs font-bold text-emerald-600">Vela de Medianoche: candidato de hoy</span>') + '</div>' : '';
+  var cardAttr = opd ? ' style="border-color:#10b981;box-shadow:0 0 0 1px #10b98166;cursor:pointer" data-ficha-simbolo="' + sim + '" data-ficha-temporalidad="' + esc(opd.setups.length ? opd.setups[0].temporalidad : (a.temporalidad || '')) + '"' : '';
   var chipRiesgo = a.riesgo ? riesgoChip(a.riesgo) : '';
 
-  return '<div class="mtb-asset-card">' +
+  return '<div class="mtb-asset-card"' + cardAttr + '>' +
     '<div class="mtb-card-top">' +
       '<div class="mtb-symbol-block">' +
         rankBadge +
@@ -716,7 +721,7 @@ function tarjetaResumenHtml(a){
     '<div class="mtb-card-foot">' +
       '<span class="text-xs text-slate-400">Resultado histórico automatizado</span>' +
       verd +
-    '</div>' +
+    '</div>' + chipsOp +
     '<div class="flex gap-2 pt-2 border-t border-slate-100 mt-1">' +
       '<button type="button" class="mtb-btn flex-1 bg-green-500 hover:bg-green-600 text-white text-xs font-bold py-2 rounded-lg" data-ficha-simbolo="' + sim + '" data-ficha-temporalidad="' + esc(a.temporalidad || '') + '">' + mtbI('zap') + 'Descarga rápida</button>' +
       '<button type="button" class="mtb-btn flex-1 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-2 rounded-lg" data-ficha-simbolo="' + sim + '">' + mtbI('sliders') + 'Personalizar</button>' +
