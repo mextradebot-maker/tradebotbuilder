@@ -408,7 +408,7 @@ function mtbCargarOportunidades(){
   fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
     var s = {}; (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; }); (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; });
     window.MTB_OPORT = s;
-    if (window.MTB_CATALOGO && window.MTB_CATALOGO.activos_todos) window.MTB_CATALOGO.activos_todos.sort(function(a, b){ return mtbOp(a, true) - mtbOp(b, true); });
+    if (window.MTB_CATALOGO && window.MTB_FILAS_CATALOGO && window.mtbMejoresPorSimbolo) window.MTB_CATALOGO.activos_todos = window.mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO);
     ['renderCatalogo', 'renderActivosAnalizados'].forEach(function(n){ if (typeof window[n] === 'function') try { window[n](); } catch (e) {} });
     if (typeof renderResumen === 'function') try { renderResumen(mtbResumenState.datos); } catch (e) {}
   }).catch(function(){});
@@ -671,8 +671,10 @@ function rankClass(r){
   return 'plain';
 }
 function verdictBadgeHtml(v){
-  if (v === 'RECOMENDABLE' || v === 'recomendable') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
-  if (v === 'NO_RECOMENDABLE' || v === 'no_recomendable') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  v = String(v || '').toUpperCase().replace(/_/g, ' ');
+  if (v === 'RECOMENDABLE') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
+  if (v === 'NO RECOMENDABLE') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  if (v === 'NO VALIDA') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'No válida para esta temporalidad</span>';
   return '<span class="mtb-verdict v-insuf">' + mtbI('alert') + 'Pocas señales históricas</span>';
 }
 function tarjetaResumenHtml(a){
@@ -1116,11 +1118,13 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     for(const f of filas){
       const a=known(String(f.simbolo||'').toUpperCase());if(!a)continue;
       const fila={...f,nombre:a.name,grupo:a.group},prev=mejor.get(a.symbol);
-      const gana=!prev||(fila.viable&&(!prev.viable||fila.expectativa_r>prev.expectativa_r))||(!fila.viable&&!prev.viable&&fila.n_setups>prev.n_setups);
+      const op=mtbOp(f)===0,opPrev=!!prev&&mtbOp(prev)===0; // la ficha es de la temporalidad con oportunidad, no de la de mejor historial
+      const gana=!prev||(op&&!opPrev)||(op===opPrev&&((fila.viable&&(!prev.viable||fila.expectativa_r>prev.expectativa_r))||(!fila.viable&&!prev.viable&&fila.n_setups>prev.n_setups)));
       if(gana)mejor.set(a.symbol,fila);
     }
     return [...mejor.values()].filter(a=>window.MTB_OPORT===null||mtbOp(a,true)===0);
   }
+  window.mtbMejoresPorSimbolo=mejoresPorSimbolo;
   async function request(url,options={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),18000);try{const response=await fetch(url,{...options,signal:controller.signal});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(data?.error)throw new Error(data.error);return data;}finally{clearTimeout(timeout);}}
   async function loadMarket(force=false){
     if(marketPromise)return marketPromise;

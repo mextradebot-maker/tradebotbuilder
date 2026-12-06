@@ -689,8 +689,10 @@ function rankClass(r){
   return 'plain';
 }
 function verdictBadgeHtml(v){
-  if (v === 'RECOMENDABLE' || v === 'recomendable') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
-  if (v === 'NO_RECOMENDABLE' || v === 'no_recomendable') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  v = String(v || '').toUpperCase().replace(/_/g, ' ');
+  if (v === 'RECOMENDABLE') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
+  if (v === 'NO RECOMENDABLE') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  if (v === 'NO VALIDA') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'No válida para esta temporalidad</span>';
   return '<span class="mtb-verdict v-insuf">' + mtbI('alert') + 'Pocas señales históricas</span>';
 }
 function tarjetaResumenHtml(a){
