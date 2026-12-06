@@ -204,13 +204,29 @@ def procesar_reporte(headers: dict, qs: dict | None = None) -> tuple[int, dict]:
         return 503, {"error": f"snapshots no disponibles: {type(e).__name__}"}
 
 
+MIN_RR_ACTUAL = 1.0  # solo se presenta lo que desde el precio de HOY todavia paga al menos lo que arriesga
+
+
+def rr_actual(v: dict) -> float | None:
+    """Beneficio/riesgo medido desde el precio actual (no desde la entrada original): (precio→tp) / (precio→stop).
+    None si falta precio o tp, o si el precio ya cruzo el stop o el objetivo (el setup ya no es operable)."""
+    p, tp, sl, d = v.get("precio_actual"), v.get("tp"), v.get("stop"), v.get("direccion")
+    if p is None or tp is None or sl is None:
+        return None
+    ganancia, perdida = (p - tp, sl - p) if d == "venta" else (tp - p, p - sl)
+    if ganancia <= 0 or perdida <= 0:
+        return None
+    return round(ganancia / perdida, 2)
+
+
 def publico(rep: dict) -> dict:
     """Recorte del reporte para el sitio/panel (sin clave): solo lo operable hoy. Los setups intradia (aplica=false) no salen."""
     es = rep["estrategias"]
+    operables = [v for v in es["estructural"]["setups"] if rr_actual(v) is not None and rr_actual(v) >= MIN_RR_ACTUAL]
     campos = ("simbolo", "temporalidad", "direccion", "entrada", "stop", "tp", "precio_actual", "distancia_pct", "modo_entrada", "velas_desde_confirmacion")
     return {
         "generado_en": rep["generado_en"],
-        "setups": [{k: v.get(k) for k in campos} for v in es["estructural"]["setups"]],
+        "setups": [{**{k: v.get(k) for k in campos}, "rr_actual": rr_actual(v)} for v in operables],
         "vela_medianoche": (es.get("vela_medianoche") or {}).get("candidatos"),  # None = sin dato
         "swing_express": es["swing_express"]["activos"],  # tendencia de compra en Swing; aun sin entrada/stop
         "valida_en": es["estructural"]["valida_en"],
@@ -316,8 +332,15 @@ def demo() -> None:
 
     # publico: solo lo operable (Diario/Swing); el intradia no sale, y no filtra campos internos
     pu = publico(setups_vigentes(sn, pp, None, op))
-    assert [s["simbolo"] for s in pu["setups"]] == ["CADJPY", "EURJPY"] or [s["simbolo"] for s in pu["setups"]] == ["EURJPY", "CADJPY"], pu
+    assert [s["simbolo"] for s in pu["setups"]] == ["EURJPY"], pu  # CADJPY: R:R actual 0.89 < 1, ya no paga lo que arriesga
     assert "robots_activos" not in pu["setups"][0] and pu["vela_medianoche"] is None
+    # JP225 real de hoy: venta, precio 60084, stop 71956, tp 54256 -> R:R actual 0.49 -> NO es oportunidad
+    assert rr_actual({"direccion": "venta", "precio_actual": 60084, "stop": 71956.14286, "tp": 54256.0}) == 0.49
+    assert rr_actual({"direccion": "compra", "precio_actual": 100, "stop": 95, "tp": 115}) == 3.0
+    assert rr_actual({"direccion": "venta", "precio_actual": 50, "stop": 71, "tp": 54}) is None  # ya cruzo el objetivo
+    assert rr_actual({"direccion": "compra", "precio_actual": None, "stop": 95, "tp": 115}) is None
+    pj = publico(setups_vigentes([snap("JP225", "Intraday D", 400, [{**st(395, "short", 68492.0, 71956.14286), "indice_conocido": 396, "tp": 54256.0}], "venta")], {"JP225": (1, 60084.0)}, None, None))
+    assert pj["setups"] == [], pj
     pi = publico(setups_vigentes([snap("EURGBP", "Scalping 15m", 400, [{**st(395, "long", 0.8700, 0.8690), "indice_conocido": 396}])], {"EURGBP": (1, 0.8702)}, None, None))
     assert pi["setups"] == [], pi
 

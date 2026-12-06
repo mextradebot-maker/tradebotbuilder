@@ -73,6 +73,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        # Sin esto el navegador cachea por heuristica (Last-Modified) y puede seguir mostrando el sitio viejo tras un despliegue:
+        # "no-cache" = revalidar siempre (304 si no cambio). Solo si la respuesta no fijo ya su propio Cache-Control (no-store).
+        if not any(h.lower().startswith(b"cache-control") for h in getattr(self, "_headers_buffer", [])):
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def _ruta(self) -> str:
