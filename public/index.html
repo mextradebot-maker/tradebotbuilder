@@ -401,6 +401,19 @@ function vincularPaginacion(cont, rerenderFn){
 }
 
 
+// Oportunidades primero: en toda lista, lo que tiene setup operable ahora (GET /api/setups-ahora) va arriba
+window.MTB_OPORT = null;
+function mtbOp(f, porSimbolo){ var o = window.MTB_OPORT; return o && ((!porSimbolo && o[f.simbolo + '|' + f.temporalidad]) || (porSimbolo && o[f.simbolo])) ? 0 : 1; }
+function mtbCargarOportunidades(){
+  fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
+    var s = {}; (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; }); (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; });
+    window.MTB_OPORT = s;
+    if (window.MTB_CATALOGO && window.MTB_CATALOGO.activos_todos) window.MTB_CATALOGO.activos_todos.sort(function(a, b){ return mtbOp(a, true) - mtbOp(b, true); });
+    ['renderCatalogo', 'renderActivosAnalizados'].forEach(function(n){ if (typeof window[n] === 'function') try { window[n](); } catch (e) {} });
+    if (typeof renderResumen === 'function') try { renderResumen(mtbResumenState.datos); } catch (e) {}
+  }).catch(function(){});
+}
+mtbCargarOportunidades();
 var MTB_CATALOGO = { robots: [], activos_todos: [] }; // se llena con /api/catalogo (datos reales del motor); vacio = 'sin datos'
 
 function renderCatalogo(){
@@ -575,7 +588,7 @@ function renderQuantConnectLeanBacktester(containerId) {
   var q = st.q.toUpperCase().trim();
   var lista = filas.filter(function(f){
     return (!q || String(f.simbolo).toUpperCase().indexOf(q) !== -1) && (st.ver === 'todos' || f.veredicto === st.ver) && (st.tf === 'todas' || f.temporalidad === st.tf);
-  }).sort(function(a, b){ var o = { 'RECOMENDABLE': 0, 'NO RECOMENDABLE': 1, 'INSUFICIENTE': 2, 'NO VALIDA': 3 }; var d = (o[a.veredicto] || 0) - (o[b.veredicto] || 0); if (d) return d; return a.veredicto === 'RECOMENDABLE' ? (b.expectativa_r || 0) - (a.expectativa_r || 0) : (b.n_setups || 0) - (a.n_setups || 0); });
+  }).sort(function(a, b){ var dop = mtbOp(a) - mtbOp(b); if (dop) return dop; var o = { 'RECOMENDABLE': 0, 'NO RECOMENDABLE': 1, 'INSUFICIENTE': 2, 'NO VALIDA': 3 }; var d = (o[a.veredicto] || 0) - (o[b.veredicto] || 0); if (d) return d; return a.veredicto === 'RECOMENDABLE' ? (b.expectativa_r || 0) - (a.expectativa_r || 0) : (b.n_setups || 0) - (a.n_setups || 0); });
   var pct = function(x){ return x == null ? '—' : Math.round(x * 100) + '%'; };
   var r2 = function(x){ return x == null ? '—' : (x > 0 ? '+' : '') + Number(x).toFixed(2) + 'R'; };
   var color = { 'RECOMENDABLE': 'text-emerald-400', 'NO RECOMENDABLE': 'text-rose-400', 'INSUFICIENTE': 'text-slate-400', 'NO VALIDA': 'text-rose-400' };
@@ -783,9 +796,9 @@ function renderResumen(data){
     var rawList = (data && data.tarjetas && data.tarjetas.length) ? data.tarjetas : (window.MTB_CATALOGO ? window.MTB_CATALOGO.activos_todos : []);
     
     var catFiltro = mtbResumenState.categoriaTarjetas || 'TODOS';
-    var list = rawList;
+    var list = rawList.slice().sort(function(a, b){ return mtbOp(a, true) - mtbOp(b, true); });
     if (catFiltro !== 'TODOS') {
-      list = rawList.filter(function(a){ return String(a.grupo||'').toUpperCase() === catFiltro; });
+      list = list.filter(function(a){ return String(a.grupo||'').toUpperCase() === catFiltro; });
     }
 
     var pag = mtbResumenState.paginaTarjetas || 1;
@@ -913,7 +926,7 @@ function mtbResumenBacktest(){
   var estrategias = Object.keys(porEstr).sort(function(a, b){ return (orden.indexOf(a) + 99) % 99 - (orden.indexOf(b) + 99) % 99; });
   var tabla = '<div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-600"><thead class="text-[11px] uppercase text-slate-400 border-b border-slate-200"><tr><th class="py-2 pr-2">Estrategia</th><th class="py-2 px-2 text-right">Activos</th><th class="py-2 px-2 text-right">Setups</th><th class="py-2 px-2 text-right">Acierto</th><th class="py-2 px-2 text-right">Expectativa</th><th class="py-2 pl-2 text-right">Con expectativa positiva</th></tr></thead><tbody class="divide-y divide-slate-100">' +
     estrategias.map(function(t){ var e = porEstr[t]; return '<tr><td class="py-2 pr-2 font-semibold text-slate-800">' + esc(t) + (['Scalping 15m', 'Scalping 30m', 'Intraday 1H', 'Intraday 4H'].indexOf(t) !== -1 ? ' <span style="color:var(--perdida);font-weight:600">· no válida</span>' : '') + '</td><td class="py-2 px-2 text-right font-mono">' + e.activos + '</td><td class="py-2 px-2 text-right font-mono">' + e.n + '</td><td class="py-2 px-2 text-right font-mono">' + (e.n ? pct(e.gan / e.n) : '-') + '</td><td class="py-2 px-2 text-right font-mono font-bold ' + (e.n ? color(e.r) : '') + '">' + (e.n ? fmtR(e.r / e.n) : '-') + '</td><td class="py-2 pl-2 text-right font-mono">' + e.viables + '</td></tr>'; }).join('') + '</tbody></table></div>';
-  var top = medidas.filter(function(f){ return f.n_setups >= 10 && f.aplica !== false; }).sort(function(a, b){ return (b.viable - a.viable) || ((b.expectativa_r || 0) - (a.expectativa_r || 0)); }).slice(0, 6);
+  var top = medidas.filter(function(f){ return f.n_setups >= 10 && f.aplica !== false; }).sort(function(a, b){ return (mtbOp(a) - mtbOp(b)) || (b.viable - a.viable) || ((b.expectativa_r || 0) - (a.expectativa_r || 0)); }).slice(0, 6);
   var badge = function(f){ return f.aplica === false ? '<span class="mtb-badge" style="background:var(--perdida-bg);color:var(--perdida)">No válida para esta temporalidad</span>' : f.viable ? '<span class="mtb-badge" style="background:var(--viable-bg);color:var(--viable)">Exp. positiva</span>' : (f.n_setups < 20 ? '<span class="mtb-badge" style="background:var(--no-viable-bg);color:var(--no-viable)">Pocas señales</span>' : '<span class="mtb-badge" style="background:var(--perdida-bg);color:var(--perdida)">Exp. negativa</span>'); };
   var lista = top.length ? '<div class="space-y-3">' + top.map(function(f){ return '<div class="flex items-start justify-between gap-3"><div><p class="font-bold text-slate-800">' + esc(f.simbolo) + ' &middot; ' + esc(f.temporalidad) + '</p><p class="text-[11px] text-slate-400 mt-0.5">' + f.n_setups + ' setups &middot; acierto ' + pct(f.winrate || 0) + ' &middot; ' + fmtR(f.expectativa_r || 0) + '</p></div>' + badge(f) + '</div>'; }).join('') + '</div>' : '<p class="text-slate-400">Ningun activo tiene al menos 10 setups en Diario o Swing, las unicas temporalidades con respaldo.</p>';
   var detalle = '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
@@ -1106,7 +1119,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
       const gana=!prev||(fila.viable&&(!prev.viable||fila.expectativa_r>prev.expectativa_r))||(!fila.viable&&!prev.viable&&fila.n_setups>prev.n_setups);
       if(gana)mejor.set(a.symbol,fila);
     }
-    return [...mejor.values()];
+    return [...mejor.values()].sort((a,b)=>mtbOp(a,true)-mtbOp(b,true));
   }
   async function request(url,options={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),18000);try{const response=await fetch(url,{...options,signal:controller.signal});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(data?.error)throw new Error(data.error);return data;}finally{clearTimeout(timeout);}}
   async function loadMarket(force=false){
