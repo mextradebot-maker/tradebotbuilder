@@ -509,6 +509,24 @@ _SQL_LIMPIEZA = [
     # ciclo. Corrige las filas ya sembradas activas antes de que estuviera en _TEMPORALIDADES_INACTIVAS.
     "UPDATE catalogo_activos SET activo = false WHERE temporalidad = 'Diario' AND activo",
 ]
+# Mayordomo MTB (libro de creditos y perfil). Lista aparte: demo() usa _SQL[-6:].
+_SQL_MAYORDOMO = [
+    """CREATE TABLE IF NOT EXISTS mayordomo_creditos (
+        id bigserial PRIMARY KEY,
+        alumno_id int NOT NULL,
+        bolsa text NOT NULL CHECK (bolsa IN ('gratis', 'comprado')),
+        delta int NOT NULL,
+        motivo text NOT NULL,
+        ref text NOT NULL,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (alumno_id, motivo, ref)
+    )""",
+    """CREATE TABLE IF NOT EXISTS mayordomo_perfiles (
+        alumno_id int PRIMARY KEY,
+        preferencias jsonb NOT NULL DEFAULT '{}',
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+    )""",
+]
 _TEMPORALIDADES_SEED = ["Scalping 15m", "Scalping 30m", "Intraday 1H", "Intraday 4H", "Intraday D", "Swing (S)", "Swing (M)", "Diario"]
 # Scalping 30m: activar a mano tras medir tiempos en produccion. Diario: nunca la refresca el motor (ver arriba).
 _TEMPORALIDADES_INACTIVAS = {"Scalping 30m", "Diario"}
@@ -532,7 +550,7 @@ def aplicar() -> None:
     with get_conn() as conn:
         # serializa arranques concurrentes (padre + workers): el bloqueo se suelta al commit
         conn.execute("SELECT pg_advisory_xact_lock(7204042901)")
-        for sql in _SQL + _SQL_LIMPIEZA:
+        for sql in _SQL + _SQL_MAYORDOMO + _SQL_LIMPIEZA:
             conn.execute(sql)
         with conn.cursor() as cur:
             cur.executemany(
