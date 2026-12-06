@@ -70,22 +70,27 @@ def _sin_login(filas: list[dict], alias: dict) -> list[dict]:
     return [{"cuenta": alias.get(f["login"], "Cuenta demo"), **{k: v for k, v in f.items() if k != "login"}} for f in filas]
 
 
+def datos_alumnos(leer=_leer_db) -> dict:
+    """Operacion en vivo sin numeros de cuenta ni servidor. Compartida: es la misma para todos los alumnos."""
+    cuentas, pos, hist = leer()
+    cuentas = _filas(CUENTA, cuentas)
+    alias = _alias(cuentas)
+    return {"cuentas": [{"cuenta": alias[c["login"]], "simbolo": c["simbolo"], "temporalidad": c["temporalidad"],
+                         "activa": c["activa"]} for c in cuentas],
+            "posiciones_abiertas": _sin_login(_filas(POSICION, pos), alias),
+            "historial": _sin_login(_filas(CERRADA, hist), alias),
+            "actualizado_en": datetime.now(timezone.utc).isoformat()}
+
+
 def procesar_alumnos(headers: dict, leer=_leer_db, alumno=None) -> tuple[int, dict]:
     if alumno is None:
         from api.alumnos import _alumno as alumno
     try:
         if not alumno(headers):
             return 401, {"error": "inicia sesion en el panel"}
-        cuentas, pos, hist = leer()
+        return 200, datos_alumnos(leer)
     except Exception:
         return 503, {"error": "base de datos no disponible"}
-    cuentas = _filas(CUENTA, cuentas)
-    alias = _alias(cuentas)
-    return 200, {"cuentas": [{"cuenta": alias[c["login"]], "simbolo": c["simbolo"], "temporalidad": c["temporalidad"],
-                              "activa": c["activa"]} for c in cuentas],
-                 "posiciones_abiertas": _sin_login(_filas(POSICION, pos), alias),
-                 "historial": _sin_login(_filas(CERRADA, hist), alias),
-                 "actualizado_en": datetime.now(timezone.utc).isoformat()}
 
 
 def demo() -> None:
@@ -117,6 +122,7 @@ def demo() -> None:
         assert st == 200 and "318680674" not in str(b) and "XMGlobal" not in str(b), b
         assert [c["cuenta"] for c in b["cuentas"]] == ["ORO", "Cuenta 2"]
         assert [p["cuenta"] for p in b["posiciones_abiertas"]] == ["ORO", "Cuenta 2"] and b["historial"][0]["cuenta"] == "ORO"
+        assert set(datos_alumnos(lambda: dos)) == set(b) and datos_alumnos(lambda: dos)["cuentas"] == b["cuentas"]
     finally:
         os.environ.pop("MTB_ADMIN_KEY", None)
         if previa is not None:
