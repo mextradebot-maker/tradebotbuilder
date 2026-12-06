@@ -26,11 +26,10 @@ import math
 from dataclasses import dataclass
 
 TEMPORALIDADES_SWING = {"Swing (S)", "Swing (M)"}
-PCT_RIESGO_SWING = 0.02
-PCT_MAX_SWING = 0.02
+PCT_RIESGO_SWING = 0.01  # por defecto en Swing: el mismo 1 % del robot (InpRiskPercentSwing) y de la ficha
 PCT_RIESGO_DEFAULT = 0.02
 PCT_MAX_SL = 0.02  # tope de pérdida en el SL para scalping/intraday
-PCT_CIERRE_FORZADO = 0.03  # tope de riesgo al adaptar el lote minimo en Swing. OJO: desde el EA v1.25 Swing (SMC) YA NO tiene cierre forzado en -3 %;
+PCT_CIERRE_FORZADO = 0.03  # NOMBRE HISTORICO: en realidad es el TOPE de riesgo de Swing al adaptar el lote minimo. OJO: desde el EA v1.25 Swing (SMC) YA NO tiene cierre forzado en -3 %;
 # queda como referencia de tamano (provisional), no como cota de perdida
 
 # Capital ajustable (5 dic 2026, pedido de Ricardo): ningun bot exige un capital fijo. Se opera desde $50; $300 es lo RECOMENDADO

@@ -1585,6 +1585,8 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
     const M = monto();
     $('mfMontoErr').hidden = st.monto === '' || !!M;
     const swing = st.temporalidad.startsWith('Swing'), pr = swing ? 1 : 2, m = v => M ? dinero(M * v) : '—';
+    // tope real que aplica el servidor (conectividad/riesgo.py tope_riesgo): 2 % con stop, 3 % en Swing, y hasta 10 % con menos de $300 para que quepa el lote minimo
+    const tope = M && M < MONTO_RECOMENDADO ? 10 : (swing ? 3 : 2), topeNota = M && M < MONTO_RECOMENDADO ? ` (con menos de ${dinero(MONTO_RECOMENDADO)} el servidor sube el tope para que quepa el lote mínimo)` : '';
     pintarCalc(M, swing);
     const filas = st.estrategia === VM ? [
       ['Entrada', 'Compra (BUY STOP) en el máximo del día anterior, colocada a las 00:00 de Barcelona'],
@@ -1592,13 +1594,13 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
       ['Riesgo por operación', `2% = ${m(0.02)} hasta el stop de emergencia`],
       ['Stop Loss', 'Solo de emergencia: 2% bajo la entrada'],
       ['Take Profit', 'Ninguno: la posición se cierra 7 horas después de la entrada'],
-      ['Lotaje', 'Lo calcula el servidor para no arriesgar más del 2%'],
+      ['Lotaje', `Lo calcula el servidor; tope de ${tope}% por operación${topeNota}`],
       ['Protección de ganancia', 'Ninguna (sin breakeven ni trailing)']
     ] : [
-      ['Riesgo por operación', `${pr}% = ${m(pr / 100)}${swing ? ' (Swing: provisional, sin SL fijo)' : ''}`],
+      ['Riesgo por operación', `${pr}% por defecto = ${m(pr / 100)}${swing ? ' (Swing: medido contra la distancia del stop del motor, sin SL fijo)' : ''}. Puedes ajustarlo al descargar`],
       ['Stop Loss', swing ? 'Ninguno: Swing aguanta el drawdown' : 'El del motor SMC en cada setup'],
       ['Take Profit', 'Objetivo del motor (respaldo 2R)'],
-      ['Lotaje', `Lo calcula el servidor para no arriesgar más del ${pr}%`],
+      ['Lotaje', `Lo calcula el servidor; tope de ${tope}% por operación${topeNota}`],
       ['Cierre forzado', swing ? 'Ninguno en Swing: sale solo por el take profit. Puede pasar mucho tiempo en pérdida y, sin stop, el broker lo cierra si te quedas sin margen' : `Si la pérdida llega a 3% = ${m(0.03)}`],
       ['Protección de ganancia', swing ? 'Ninguna (sin stop, breakeven ni trailing)' : 'SL a la entrada en 1R, +0.5R en 1.5R, +1R en 2R; luego trailing por estructura']
     ];
