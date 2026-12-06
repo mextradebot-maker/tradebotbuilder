@@ -1512,7 +1512,10 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
   // ---- vista formulario ----
   function renderForm() {
     const c = ctx();
-    const activos = Object.entries(c.groups).map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([s, n]) => `<option value="${s}"${s === st.simbolo ? ' selected' : ''}>${s} · ${esc(n)}</option>`).join('')}</optgroup>`).join('');
+    const opDet = window.MTB_OPORT_DET || {}; // oportunidades vigentes primero
+    const opItems = Object.values(c.groups).flat().filter(([s]) => opDet[s]);
+    const opGrupo = opItems.length ? `<optgroup label="Oportunidades vigentes">${opItems.map(([s, n]) => `<option value="${s}">${s} · ${esc(n)}</option>`).join('')}</optgroup>` : '';
+    const activos = opGrupo + Object.entries(c.groups).map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([s, n]) => `<option value="${s}"${s === st.simbolo ? ' selected' : ''}>${s} · ${esc(n)}</option>`).join('')}</optgroup>`).join('');
     const modos = [['demo', 'DEMO', 'Cuenta de práctica, gratis'], ['real', 'REAL', 'Dinero real, requiere membresía']].map(([v, t, d]) => `<label class="mf-opt"><input type="radio" name="mfModo" value="${v}"${st.modo === v ? ' checked' : ''}><span class="mf-opt-body"><strong>${t}</strong><span class="mf-opt-stats">${d}</span></span></label>`).join('');
     $('mfCuerpo').innerHTML = `<form id="mfForm" novalidate>
 <section class="mf-step"><h3><span class="mf-num" aria-hidden="true">1</span>Qué operar</h3>
