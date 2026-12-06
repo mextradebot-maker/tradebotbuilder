@@ -2,10 +2,9 @@
 — invocado desde el router en api/analizar.py.
 
 A diferencia de /api/analizar (que solo analiza OHLC ya provisto), esto trae
-los datos históricos él mismo (dukascopy) y corre el motor completo —
+las velas de XM él mismo (del almacén) y corre el motor completo —
 pensado para que n8n (T-01 Detector Activos) pregunte "¿hay setups reales en
-XAUUSD/EURUSD ahora?" sin tener que conseguir velas por su cuenta (dukascopy
-no es una API HTTP que n8n pueda golpear directo). También es el endpoint que
+XAUUSD/EURUSD ahora?" sin tener que conseguir velas por su cuenta. También es el endpoint que
 consulta en vivo el EA entregado a los alumnos (robots/MexTradeBot_SeguidorSMC.mq5)
 en cada vela nueva.
 
@@ -24,7 +23,6 @@ toma la última ocurrencia de "direccion" tras `"setups_confirmados":[`.
 import json
 from datetime import datetime, timedelta, timezone, time as _time
 
-import dukascopy_python as dp
 import pandas as pd
 
 from backtesting.backtest import backtest_v2, simular_v2
@@ -158,7 +156,7 @@ def motor_v2(simbolo: str, temporalidad: str, ohlc, inicio, fin) -> dict:
 def desde_snapshot(simbolo: str, temporalidad: str, dias: int, swing_length: int) -> dict | None:
     """Snapshot que refresco.py mantiene al día por vela, si fue calculado con los mismos
     parámetros; None si no hay (o Postgres caído) y el llamador calcula en fresco.
-    Evita que 180 llamadas simultáneas de n8n descarguen Dukascopy a la vez (502)."""
+    Evita que 180 llamadas simultáneas de n8n lean el almacén a la vez (502)."""
     if _persistencia is None or dias != DIAS_POR_TEMPORALIDAD.get(temporalidad) or swing_length != SWING_LENGTH_POR_TEMPORALIDAD.get(temporalidad):
         return None
     try:
@@ -172,7 +170,7 @@ def desde_snapshot(simbolo: str, temporalidad: str, dias: int, swing_length: int
 def procesar(payload: dict) -> tuple[int, dict]:
     simbolo = payload.get("simbolo")
     if not simbolo:
-        return 400, {"error": f"falta 'simbolo' (uno de {list(SIMBOLOS)} o un instrumento crudo de dukascopy_python.instruments)"}
+        return 400, {"error": f"falta 'simbolo' (uno de {list(SIMBOLOS)})"}
 
     temporalidad = payload.get("temporalidad") or None
     if temporalidad is not None:
@@ -195,7 +193,7 @@ def procesar(payload: dict) -> tuple[int, dict]:
     por_defecto = not temporalidad or (dias == dias_default and not desde_catalogo
                                        and swing_length == SWING_LENGTH_POR_TEMPORALIDAD.get(temporalidad, 20))
 
-    # Cache hit — evita Dukascopy + analisis completo si el snapshot es fresco
+    # Cache hit — evita leer velas + analisis completo si el snapshot es fresco
     force_refresh = payload.get("_force_refresh", False)
     cache_key_temp = temporalidad or ""
     if not force_refresh and por_defecto and _persistencia is not None:

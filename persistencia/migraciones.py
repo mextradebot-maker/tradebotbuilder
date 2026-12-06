@@ -121,36 +121,8 @@ _SQL = [
         ON log_coordinador (login, registrado_en DESC)
     """,
 
-    # ── Almacen de velas (conectividad/almacen.py) ────────────────────────
-    """
-    CREATE TABLE IF NOT EXISTS velas (
-        simbolo text NOT NULL, serie text NOT NULL, ts timestamptz NOT NULL,
-        open double precision, high double precision, low double precision,
-        close double precision, volume double precision,
-        PRIMARY KEY (simbolo, serie, ts)
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS velas_carga (
-        simbolo text NOT NULL, serie text NOT NULL,
-        desde timestamptz, hasta timestamptz,
-        completa boolean NOT NULL DEFAULT false,
-        actualizado_en timestamptz NOT NULL DEFAULT now(),
-        PRIMARY KEY (simbolo, serie)
-    )
-    """,
-
-    # vacios seguidos del bloque mas viejo (carga_historica: fin de la historia); en la BD para que un reinicio
-    # del servicio no vuelva a empezar la cuenta
-    """
-    ALTER TABLE velas_carga ADD COLUMN IF NOT EXISTS vacios int NOT NULL DEFAULT 0
-    """,
-    """
-    ALTER TABLE velas_carga ADD COLUMN IF NOT EXISTS ultimo_vacio timestamptz
-    """,
-
-    # Velas de XM (historial completo del MT5, conectividad/historial_xm.py). Tablas aparte de `velas`: se llenan y
-    # se validan sin tocar lo de Dukascopy; MTB_VELAS_FUENTE=xm hace que el almacen lea de aqui. `spread` = puntos.
+    # ── Almacen de velas (conectividad/almacen.py): unica fuente = XM ──────────
+    # Velas de XM (historial completo del MT5, conectividad/historial_xm.py). `spread` = puntos.
     """
     CREATE TABLE IF NOT EXISTS velas_xm (
         simbolo text NOT NULL, serie text NOT NULL, ts timestamptz NOT NULL,
@@ -160,7 +132,13 @@ _SQL = [
     )
     """,
     """
-    CREATE TABLE IF NOT EXISTS velas_carga_xm (LIKE velas_carga INCLUDING ALL)
+    CREATE TABLE IF NOT EXISTS velas_carga_xm (
+        simbolo text NOT NULL, serie text NOT NULL,
+        desde timestamptz, hasta timestamptz,
+        completa boolean NOT NULL DEFAULT false,
+        actualizado_en timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (simbolo, serie)
+    )
     """,
 
     # -- Backtest largo semanal (backtest_largo.py) --
@@ -523,9 +501,9 @@ _SIMBOLOS_SEED = [
 # posiciones e historial es el nombre XM del Master Trader y NO se toca.
 _SQL_LIMPIEZA = [
     *[f"DELETE FROM {t} WHERE simbolo IN ('AMXL', 'CEMEXCPO')"
-      for t in ("catalogo_activos", "smc_snapshot", "backtest_largo", "historico_tendencias", "velas", "velas_carga")],
+      for t in ("catalogo_activos", "smc_snapshot", "backtest_largo", "historico_tendencias", "velas_xm", "velas_carga_xm")],
     *[f"DELETE FROM {t} WHERE simbolo = 'GOLD'"
-      for t in ("catalogo_activos", "smc_snapshot", "backtest_largo", "velas", "velas_carga")],
+      for t in ("catalogo_activos", "smc_snapshot", "backtest_largo", "velas_xm", "velas_carga_xm")],
     # "Diario" es solo del Master (Vela de Medianoche): refresco.pendientes() no la conoce y avisaria 34 veces por
     # ciclo. Corrige las filas ya sembradas activas antes de que estuviera en _TEMPORALIDADES_INACTIVAS.
     "UPDATE catalogo_activos SET activo = false WHERE temporalidad = 'Diario' AND activo",

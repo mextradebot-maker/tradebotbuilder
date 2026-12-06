@@ -18,21 +18,21 @@ Migraciones idempotentes para `velas` y `velas_carga` (SQL del spec §2) en `per
 Módulo nuevo `conectividad/almacen.py`: `guardar(simbolo, serie, df)` (upsert por lotes, `ON CONFLICT DO UPDATE`),
 `leer(simbolo, serie, inicio, fin) -> DataFrame` (mismas columnas/índice UTC que `obtener_velas`),
 `agregar(df_base, serie_destino) -> DataFrame` (30m, 4H, S=`W-MON`, M=`MS`; solo bloques completos salvo el último, marcado igual que hoy),
-`rango(simbolo, serie) -> (desde, hasta) | None`. Tests: agregación contra velas de Dukascopy directas (30m, 4H) y
+`rango(simbolo, serie) -> (desde, hasta) | None`. Tests: agregación contra velas de XM directas (30m, 4H) y
 contra la agregación actual de `obtener_velas` (S, M); guardar/leer ida y vuelta en Postgres local; upsert corrige la última vela.
 
 ### A2 — `obtener_velas` incremental
 En `conectividad/historico.py::obtener_velas`: mapear el intervalo pedido a su serie base; si `velas_carga` cubre
-`inicio`, pedir a Dukascopy solo `(hasta - 1 vela, fin]`, guardar, leer del almacén `[inicio, fin]` y agregar si hace falta.
+`inicio`, pedir a XM solo `(hasta - 1 vela, fin]`, guardar, leer del almacén `[inicio, fin]` y agregar si hace falta.
 Si no cubre `inicio` o no hay BD → comportamiento actual. Test de equivalencia: para XAUUSD 15m/30m/1H/4H/D/S/M en una
 ventana fija, la salida con almacén == salida directa (tolerancia 0 en OHLC). Medir el tiempo de la segunda llamada.
 
 ### A3 — Carga histórica en segundo plano
 Módulo `carga_historica.py`: por símbolo del catálogo activo y serie base, descarga hacia atrás en bloques
 (15m: 1 mes; 1H: 6 meses; D: 5 años), guarda, actualiza `velas_carga`; marca `completa` al llegar a la profundidad
-objetivo o cuando Dukascopy devuelve vacío. Hilo en `app.py` apagable con `ALMACEN_CARGA_ACTIVA=0`; no corre un
+objetivo o cuando XM devuelve vacío. Hilo en `app.py` apagable con `ALMACEN_CARGA_ACTIVA=0`; no corre un
 bloque si `refresco` tiene pendientes de 15m/30m/1H (exponer una función en refresco para consultarlo) y duerme entre
-bloques. Tests offline con Dukascopy simulado: reanudable sin duplicados ni huecos; se detiene en vacío/objetivo.
+bloques. Tests offline con XM simulado: reanudable sin duplicados ni huecos; se detiene en vacío/objetivo.
 
 ### A4 — Backtest largo semanal
 Tabla `backtest_largo(simbolo, temporalidad, calculado_en, desde, hasta, resultado jsonb, PK(simbolo, temporalidad))`.

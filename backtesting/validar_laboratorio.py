@@ -1,4 +1,4 @@
-"""Validacion de la estrategia SOLO con lo que entrega el laboratorio (velas XM, no Dukascopy):
+"""Validacion de la estrategia SOLO con lo que entrega el laboratorio (velas XM):
 
   /api/setups     -> los setups validos de cada combinacion (entrada, stop, tp, indices, resultado del motor)
   /api/v1/grafica -> las velas cerradas XM de esa serie (las mismas que analizo el motor; mismo indexado)

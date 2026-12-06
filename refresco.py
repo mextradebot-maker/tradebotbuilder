@@ -1,7 +1,7 @@
 """Refresco de snapshots SMC dentro del servicio (reemplaza el cron n8n de 180 llamadas HTTP).
 
 Las combinaciones pendientes se procesan por prioridad (vela más corta primero) en un pool pequeño de
-hilos (ThreadPoolExecutor): el cálculo cuesta ~1 s de CPU y el resto es esperar la descarga de Dukascopy,
+hilos (ThreadPoolExecutor): el cálculo cuesta ~1 s de CPU y el resto es esperar la lectura de Postgres,
 así que los hilos solapan la espera de red sin el RAM de procesos. REFRESCO_HILOS fija el tamaño (por
 defecto 6; 1 = en serie, sin pool, para depurar). REFRESCO_WORKERS se lee solo como alias obsoleto.
 

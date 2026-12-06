@@ -1,7 +1,7 @@
 """Motor propio SMC — detección nativa de Order Blocks, FVG, liquidez y estructura de mercado.
 
 No reimplementa la detección (ver docs/mextradebot-mapa-tecnico, Sección 10): envuelve la
-librería abierta `smartmoneyconcepts` sobre datos OHLC ya cargados (MT5, dukascopy, CSV...).
+librería abierta `smartmoneyconcepts` sobre datos OHLC ya cargados (MT5, CSV...).
 """
 
 import pandas as pd

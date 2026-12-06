@@ -3,7 +3,7 @@
 `estructura_smc` guarda el body completo (dict serializable) que devolvería
 /api/setups, no solo el resultado de motor_smc.analizar(). Esto evita
 re-ejecutar detectar_setups + backtest + tendencia en cada consulta — el ahorro
-principal de Fase 1 es no llamar a Dukascopy en cada vela nueva del bot.
+principal de Fase 1 es no leer ni recalcular todo en cada vela nueva del bot.
 """
 
 import json

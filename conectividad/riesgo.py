@@ -75,7 +75,7 @@ class Lotaje:
 
 
 def es_swing(temporalidad: str) -> bool:
-    from conectividad.historico import ALIAS_TEMPORALIDAD  # import tardío: evita cargar dukascopy al importar riesgo
+    from conectividad.historico import ALIAS_TEMPORALIDAD  # import tardío: evita cargar el catálogo al importar riesgo
     return ALIAS_TEMPORALIDAD.get(temporalidad, temporalidad) in TEMPORALIDADES_SWING
 
 

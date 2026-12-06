@@ -2,12 +2,11 @@
 
 Cada 1 s mira, por activo del catalogo y por serie base (15m, 1H), si cerro una vela nueva en el MT5 y, en cuanto
 la ve (segundos), la manda a POST /api/v1/velas-xm. El servidor la guarda y el refresco recalcula el analisis al
-instante, sin esperar los ~2 min de publicacion de Dukascopy. Con MTB_VELAS_FUENTE=xm (produccion) NO hay relevo:
-las velas salen solo del almacen y este colector es su unica fuente; si se detiene, las fichas se quedan con datos
+instante. XM es la unica fuente de velas: salen solo del almacen y este colector es quien lo mantiene al dia; si se detiene, las fichas se quedan con datos
 viejos (2 dic 2026: 26 dias sin velas). Por eso reconecta solo a MT5 y avisa en el log (ver Colector.necesita_reconexion).
 
-Solo 15m y 1H (de ahi salen 30m y 4H). Diario, semanal y mensual siguen viniendo de Dukascopy: XM abre su vela
-diaria a otra hora y mezclar fuentes cambiaria esas estructuras.
+Solo 15m y 1H (de ahi salen 30m y 4H). El diario se arma en el servidor desde el 1H con dias UTC (XM abre su vela
+diaria a otra hora); semanal y mensual se derivan del diario.
 
 Uso (VPS, desde C:\\MTB):  python colector_velas.py            # corre para siempre
                            python colector_velas.py --seco     # imprime lo que mandaria, sin enviar

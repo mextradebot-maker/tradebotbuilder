@@ -6,7 +6,6 @@ dependencies = [
     "smartmoneyconcepts",
     "pandas",
     "numpy",
-    "dukascopy-python",
     "python-dotenv",
     "requests",
     "psycopg[binary]",

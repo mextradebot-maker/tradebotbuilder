@@ -411,6 +411,10 @@ window.MTB_OPORT = null;
 function mtbOp(f, porSimbolo){ var o = window.MTB_OPORT; return o && ((!porSimbolo && o[f.simbolo + '|' + f.temporalidad]) || (porSimbolo && o[f.simbolo])) ? 0 : 1; }
 function mtbCargarOportunidades(){
   fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
+    // sin cambios no se vuelve a pintar (no se pierde lo que el usuario esta escribiendo ni su posicion en la lista)
+    var firma = JSON.stringify((d.setups || []).map(function(x){ return [x.simbolo, x.temporalidad, x.direccion, x.entrada, x.stop]; }).concat((d.vela_medianoche || []).map(function(c){ return c.simbolo; })));
+    if (window.MTB_OPORT !== null && window.MTB_OPORT_FIRMA === firma) return;
+    window.MTB_OPORT_FIRMA = firma; mtbResumenState.ahora = d;
     var s = {}, det = {}, mk = function(k){ return det[k] = det[k] || { setups: [], vela: false }; };
     (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; mk(x.simbolo).setups.push(x); });
     (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; mk(c.simbolo).vela = true; });
@@ -421,6 +425,8 @@ function mtbCargarOportunidades(){
   }).catch(function(){});
 }
 mtbCargarOportunidades();
+// cada vela nueva trae setups nuevos: se revisa cada minuto mientras la pestana este a la vista
+setInterval(function(){ if (!document.hidden) mtbCargarOportunidades(); }, 60000);
 var MTB_CATALOGO = { robots: [], activos_todos: [] }; // se llena con /api/catalogo (datos reales del motor); vacio = 'sin datos'
 
 function renderCatalogo(){
@@ -588,7 +594,7 @@ function renderQuantConnectLeanBacktester(containerId) {
     cont.innerHTML = '<p class="text-sm text-slate-400">Cargando resultados del motor...</p>';
     fetch('/api/catalogo', { credentials: 'same-origin', cache: 'no-store' })
       .then(function(r){ return r.json(); })
-      .then(function(d){ window.MTB_FILAS_CATALOGO = Array.isArray(d.activos_todos) ? d.activos_todos : []; renderQuantConnectLeanBacktester(containerId); })
+      .then(function(d){ window.MTB_FILAS_CATALOGO = Array.isArray(d.activos_todos) ? d.activos_todos.filter(function(f){ return f.aplica !== false; }) : []; renderQuantConnectLeanBacktester(containerId); })
       .catch(function(){ cont.innerHTML = '<p class="text-sm text-rose-400">No se pudieron cargar los resultados. Intenta de nuevo en unos minutos.</p>'; });
     return;
   }
@@ -600,7 +606,7 @@ function renderQuantConnectLeanBacktester(containerId) {
   var r2 = function(x){ return x == null ? '—' : (x > 0 ? '+' : '') + Number(x).toFixed(2) + 'R'; };
   var color = { 'RECOMENDABLE': 'text-emerald-400', 'NO RECOMENDABLE': 'text-rose-400', 'INSUFICIENTE': 'text-slate-400', 'NO VALIDA': 'text-rose-400' };
   var lab = { 'RECOMENDABLE': 'EXPECTATIVA POSITIVA', 'NO RECOMENDABLE': 'EXPECTATIVA NEGATIVA', 'INSUFICIENTE': 'MUESTRA INSUFICIENTE', 'NO VALIDA': 'ESTRATEGIA NO VÁLIDA PARA ESTA TEMPORALIDAD' };
-  var opts = ['todos', 'RECOMENDABLE', 'NO RECOMENDABLE', 'INSUFICIENTE', 'NO VALIDA'].map(function(v){
+  var opts = ['todos', 'RECOMENDABLE', 'NO RECOMENDABLE', 'INSUFICIENTE'].map(function(v){
     return '<option value="' + v + '"' + (st.ver === v ? ' selected' : '') + '>' + (v === 'todos' ? 'Todos los resultados' : lab[v]) + '</option>';
   }).join('');
   var V = window.MTB_VALIDACION;
@@ -612,9 +618,9 @@ function renderQuantConnectLeanBacktester(containerId) {
     valHtml = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5"><h3 class="font-extrabold text-white text-lg">Validación de la estrategia SMC / Estructural por temporalidad</h3>' +
       '<p class="text-xs text-slate-400 mt-1">Setups del motor simulados con velas de XM, ' + esc(V.fuente) + ' (' + esc(V.fecha) + '). R neto por operación, descontando un costo supuesto de ' + V.costo_pct + '% del precio. "Como opera el robot" = Diario entra a mercado al confirmarse el setup (con el stop y take profit del motor); Swing, orden límite en la entrada del setup; Swing sin stop (solo sale por el take profit, aguanta el drawdown; solo compras) y Diario con stop y escalera de breakeven; las posiciones que siguen abiertas cuentan a precio de mercado; "a mercado" = entrada al conocerse el setup, con el mismo stop y take profit y sin escalera de breakeven (comparación; solo Diario opera así). Resultados pasados no garantizan resultados futuros.</p>' +
       '<div class="overflow-x-auto mt-3"><table class="w-full text-xs text-left text-slate-300"><thead class="text-[11px] uppercase bg-slate-950 text-slate-400"><tr><th class="p-2.5">Temporalidad</th><th class="p-2.5 text-right">Setups</th><th class="p-2.5 text-right">Ops. como opera el robot</th><th class="p-2.5 text-right">Acierto</th><th class="p-2.5 text-right">R/op</th><th class="p-2.5 text-right">Ops. a mercado</th><th class="p-2.5 text-right">Acierto</th><th class="p-2.5 text-right">R/op</th><th class="p-2.5">Veredicto</th></tr></thead><tbody class="divide-y divide-slate-800">' +
-      V.filas.map(function(f){ return '<tr><td class="p-2.5 font-bold text-white">' + esc(f.temporalidad) + '</td><td class="p-2.5 text-right">' + f.setups + '</td>' + celda(f.robot) + celda(f.mercado) +
+      V.filas.filter(function(f){ return f.valida; }).map(function(f){ return '<tr><td class="p-2.5 font-bold text-white">' + esc(f.temporalidad) + '</td><td class="p-2.5 text-right">' + f.setups + '</td>' + celda(f.robot) + celda(f.mercado) +
         '<td class="p-2.5 font-bold ' + (f.valida ? 'text-emerald-400' : 'text-rose-400') + '">' + (f.valida ? 'Válida' + (f.muestra_limitada ? ' (muestra limitada)' : '') : 'ESTRATEGIA NO VÁLIDA PARA ESTA TEMPORALIDAD') + '</td></tr>'; }).join('') +
-      '</tbody></table></div></div>';
+      '</tbody></table></div><p class="text-xs text-slate-400 mt-3">No se ofrecen las temporalidades de 15 min, 30 min, 1 h ni 4 h: en esta misma validación no mostraron ventaja (resultado negativo después de costos). Resultados pasados no garantizan resultados futuros.</p></div>';
   }
   var filasHtml = lista.slice(0, st.max).map(function(f){
     return '<tr><td class="p-2.5 font-bold text-white">' + esc(f.simbolo) + '</td><td class="p-2.5">' + esc(f.temporalidad) + '</td>' +
@@ -625,7 +631,7 @@ function renderQuantConnectLeanBacktester(containerId) {
   }).join('');
   cont.innerHTML = '<div class="space-y-4">' + valHtml +
     '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5"><h3 class="font-extrabold text-white text-lg">Resultados históricos del Motor SMC</h3>' +
-    '<p class="text-xs text-slate-400 mt-1">Backtest real por activo y temporalidad (' + filas.length + ' combinaciones). R = resultado respecto al riesgo inicial. Con menos de 20 setups la muestra por activo es insuficiente: en Diario y Swing la validez se mide por temporalidad, con los 34 activos juntos (cuadro de arriba). La etiqueta describe únicamente el resultado histórico de la simulación; no es una recomendación de operar ni asesoría de inversión. Los resultados pasados no garantizan resultados futuros; operar implica riesgo de pérdida.</p></div>' +
+    '<p class="text-xs text-slate-400 mt-1">Backtest real por activo y temporalidad (' + filas.length + ' combinaciones). R = resultado respecto al riesgo inicial. Con menos de 10 setups la muestra de un activo no alcanza para juzgarlo solo: en Diario y Swing la validez se mide por temporalidad, con los 34 activos juntos (cuadro de arriba), y un activo con pocos setups hereda el veredicto del conjunto cuando este reúne 30 o más setups con expectativa positiva. La etiqueta describe únicamente el resultado histórico de la simulación; no es una recomendación de operar ni asesoría de inversión. Los resultados pasados no garantizan resultados futuros; operar implica riesgo de pérdida.</p></div>' +
     '<div class="flex flex-wrap gap-2"><input id="btBusca" type="text" value="' + esc(st.q) + '" placeholder="Buscar símbolo (ej. XAUUSD)" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2 font-mono" />' +
     '<select id="btVer" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2">' + opts + '</select>' +
     '<select id="btTf" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2">' + ['todas', 'Scalping 15m', 'Intraday 1H', 'Intraday 4H', 'Intraday D', 'Swing (S)', 'Swing (M)'].map(function(v){ return '<option value="' + v + '"' + (st.tf === v ? ' selected' : '') + '>' + (v === 'todas' ? 'Todas las temporalidades' : v) + '</option>'; }).join('') + '</select></div>' +
@@ -896,7 +902,7 @@ function cargarResultadosBacktest(){
   mtbResumenState.backtest = 'cargando';
   fetch('/api/catalogo')
     .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function(d){ mtbResumenState.backtest = (d && d.activos_todos) || []; })
+    .then(function(d){ mtbResumenState.backtest = ((d && d.activos_todos) || []).filter(function(f){ return f.aplica !== false; }); })
     .catch(function(){ mtbResumenState.backtest = 'error'; })
     .then(function(){ if ((mtbResumenState.modoVista || 'general') === 'general') renderResumen(mtbResumenState.datos); });
 }
@@ -929,7 +935,7 @@ function mtbResumenBacktest(){
   var caja = function(titulo, valor, nota, clase){ return '<div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-1.5"><div class="text-xs font-bold text-slate-400 uppercase tracking-wide">' + titulo + '</div><div class="text-2xl font-extrabold font-mono tracking-tight ' + (clase || 'text-slate-800') + '">' + valor + '</div><div class="text-xs text-slate-500">' + nota + '</div></div>'; };
   var kpis = '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
     caja('Activos analizados', Object.keys(simbolos).length, medidas.length + ' de ' + filas.length + ' combinaciones activo &middot; estrategia con backtest') +
-    caja('Expectativa positiva', viables.length, 'Al menos 20 setups y expectativa positiva', viables.length ? 'text-emerald-600' : 'text-slate-800') +
+    caja('Expectativa positiva', viables.length, 'Expectativa positiva propia (10+ setups) o respaldada por el conjunto', viables.length ? 'text-emerald-600' : 'text-slate-800') +
     caja('Acierto del backtest', setups ? pct(ganadas / setups) : '-', setups.toLocaleString('es-MX') + ' setups probados en el historico') +
     caja('Expectativa promedio', setups ? fmtR(rTotal / setups) : '-', 'Por operacion, arriesgando 1R &middot; R total ' + fmtR(rTotal), setups ? color(rTotal) : '') +
   '</div>';
@@ -1071,8 +1077,9 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     Acciones: [['GOOGL','Alphabet / Google'],['NVDA','NVIDIA'],['META','Meta Platforms'],['WMT','Walmart']]
   };
   const universe = Object.entries(groups).flatMap(([group,items])=>items.map(([symbol,name])=>({symbol,name,group})));
-  const periods = [['Scalping 15m','M15'],['Scalping 30m','M30'],['Intraday 1H','H1'],['Intraday 4H','H4'],['Intraday D','D1'],['Swing (S)','W1'],['Swing (M)','MN1']];
-  let market = new Map(), marketState='idle', marketPromise=null, selected=null, category='Todos', search='', activePage='catalogoTop', activePeriod='Intraday 1H', initialized=false, catEstrategiasVista='lista';
+  // solo las temporalidades con respaldo historico (Diario y Swing); 15m, 30m, 1H y 4H no se listan
+  const periods = [['Intraday D','D1'],['Swing (S)','W1'],['Swing (M)','MN1']];
+  let market = new Map(), marketState='idle', marketPromise=null, selected=null, category='Todos', search='', activePage='catalogoTop', activePeriod='Intraday D', initialized=false, catEstrategiasVista='lista';
   const titles = {catalogoTop:'Catálogo de activos',catalogoEstrategias:'Catálogo de estrategias',resumen:'Resumen',botsProduccion:'Bots en operación',master:'Master Trader',backtester:'Backtester',analisis:'Análisis técnico',validaciones:'Mis validaciones',constructor:'Constructor de bots',calendario:'Calendario económico',conexionXm:'Conexión XM',ficha:'Ficha del activo'};
   const el=id=>document.getElementById(id);
   const escape=window.esc;
@@ -1143,7 +1150,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     marketState='loading';refreshMarketView();
     marketPromise=request('/api/catalogo')
       .then(data=>{
-        const filas=Array.isArray(data?.activos_todos)?data.activos_todos:[];
+        const filas=Array.isArray(data?.activos_todos)?data.activos_todos.filter(f=>f.aplica!==false):[];
         window.MTB_FILAS_CATALOGO=filas; // todas las filas simbolo x temporalidad (la ficha de descarga las usa via market)
         window.MTB_FILAS_VELA_MEDIANOCHE=Array.isArray(data?.vela_medianoche_todos)?data.vela_medianoche_todos:[];
         window.MTB_CATALOGO={robots:data?.robots||[],activos_todos:mejoresPorSimbolo(filas)};

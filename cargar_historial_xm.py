@@ -1,8 +1,7 @@
 """Carga el historial completo de velas de XM (MT5) al servidor, por lotes. Corre en el VPS Windows desde C:\\MTB.
 
 Por cada activo del catalogo baja 1H y 15m del MT5 (con el spread por vela), pasa la hora del servidor a UTC, recorta el
-principio donde XM solo tiene 1 barra por dia y lo manda a POST /api/v1/velas-xm/carga (tabla velas_xm, aparte de
-Dukascopy). Al terminar cada activo manda {"cerrar": true}: el servidor arma el D y marca la carga completa.
+principio donde XM solo tiene 1 barra por dia y lo manda a POST /api/v1/velas-xm/carga (tabla velas_xm). Al terminar cada activo manda {"cerrar": true}: el servidor arma el D y marca la carga completa.
 Es seguro repetirlo o retomarlo: el servidor hace upsert.
 
 Uso (VPS, desde C:\\MTB):  python cargar_historial_xm.py                  # los 34 activos

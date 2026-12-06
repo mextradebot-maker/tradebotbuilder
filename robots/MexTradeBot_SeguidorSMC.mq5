@@ -84,7 +84,7 @@
 //| REINTENTO (v1.16): si /api/setups falla por red o HTTP 5xx, se    |
 //| reintenta cada 60s dentro de la misma vela.                       |
 //|                                                                    |
-//| AJUSTE DE PRECIO (v1.14): el motor usa el feed de Dukascopy; en   |
+//| AJUSTE DE PRECIO (v1.14): el motor usa las velas de XM; en        |
 //| algunos simbolos el broker cotiza distinto (WTI: XM OILCash va    |
 //| ~$3 arriba del futuro). La API manda el cierre de su ultima vela  |
 //| 15m (ref_ts/ref_cierre); el EA compara con el cierre de SU broker |

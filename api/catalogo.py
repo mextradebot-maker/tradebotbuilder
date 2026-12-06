@@ -5,7 +5,13 @@ Fuente: backtest_largo si existe (muestra grande), si no el backtest del snapsho
 Sin datos = campos en None y veredicto INSUFICIENTE; nunca se inventan cifras.
 """
 
-N_MIN_VIABLE = 20  # ponytail: muestra minima para "recomendable"; ajustar cuando haya backtests largos de todo
+# Muestra minima por activo y temporalidad para juzgarlo SOLO (decision de Ricardo, 6 dic 2026: 20 -> 10). Diario y
+# Swing generan muy pocas senales por activo (hoy ninguno llega a 10), asi que ademas se mide el CONJUNTO de los 34
+# activos por temporalidad: si el conjunto reune N_MIN_CONJUNTO setups con expectativa positiva, la temporalidad es
+# valida y un activo con muestra propia chica (< N_MIN_VIABLE) hereda ese veredicto. Un activo con muestra propia
+# suficiente (>= N_MIN_VIABLE) siempre se juzga por lo suyo.
+N_MIN_VIABLE = 10
+N_MIN_CONJUNTO = 30
 SWING = {"Swing (S)", "Swing (M)"}  # swing solo opera compras
 # Validacion nov 2026 con velas XM (1,089 setups, backtesting/validar_laboratorio.py): el intradia pierde con cualquier tipo de entrada
 # (R neto -0.1 a -0.3 por operacion); solo Diario y Swing muestran ventaja. 30m no esta en el catalogo: se trata igual que el resto del intradia.
@@ -77,7 +83,7 @@ def fila(simbolo, temporalidad, tendencia, refrescado_en, bt_snapshot, bt_largo,
         viable, veredicto = False, "NO VALIDA"
     return {
         "aplica": aplica, "aviso": None if aplica else AVISO_SIN_VENTAJA,
-        "simbolo": simbolo, "simbolo_xm": SIMBOLO_XM.get(simbolo), "temporalidad": temporalidad,
+        "simbolo": simbolo, "nombre": NOMBRE_ACTIVO.get(simbolo) or simbolo, "simbolo_xm": SIMBOLO_XM.get(simbolo), "temporalidad": temporalidad,
         "tendencia": tendencia, "direccion": direccion,
         "winrate": rep.get("winrate") if n else None, "expectativa_r": exp,
         "r_total": rep.get("r_total") if n else None, "n_setups": n,
@@ -103,9 +109,49 @@ def _vela_medianoche_todos() -> list[dict]:
     } for c in cands]
 
 
+def resumen_conjunto(filas) -> list[dict]:
+    """Una fila por temporalidad con ventaja (Diario, Swing S/M): setups, acierto y expectativa de los activos JUNTOS."""
+    grupos = {}
+    for f in filas:
+        if not f["aplica"]:
+            continue
+        g = grupos.setdefault(f["temporalidad"], {"temporalidad": f["temporalidad"], "activos": 0, "n_setups": 0,
+                                                   "_r": 0.0, "_w": 0.0})
+        g["activos"] += 1
+        n = f["n_setups"]
+        g["n_setups"] += n
+        g["_r"] += (f["r_total"] or 0.0) if n else 0.0
+        g["_w"] += (f["winrate"] or 0.0) * n
+    for g in grupos.values():
+        n, r, w = g["n_setups"], g.pop("_r"), g.pop("_w")
+        g["expectativa_r"] = round(r / n, 4) if n else None
+        g["winrate"] = round(w / n, 4) if n else None
+        g["valida"] = bool(n >= N_MIN_CONJUNTO and r > 0)
+    return list(grupos.values())
+
+
+def _heredar_conjunto(f: dict, g: dict) -> None:
+    """Activo con muestra propia chica en una temporalidad valida en conjunto: hereda el veredicto del conjunto."""
+    f["viable"] = f["direccion"] is not None and f["direccion"] == f["tendencia"]
+    f["veredicto"] = "RECOMENDABLE" if f["viable"] else "NO RECOMENDABLE"
+    f["fuente"] = "conjunto de activos"
+    f["descripcion_larga"] = (
+        f"Respaldado por el conjunto de {g['activos']} activos en {f['temporalidad']}: {g['n_setups']} setups juntos, "
+        f"acierto {round((g['winrate'] or 0) * 100)}%, expectativa {g['expectativa_r']:+.2f}R antes de costos. Este activo por separado "
+        f"tiene {f['n_setups']} setups (menos de {N_MIN_VIABLE}), pocos para medirlo solo. Resultados pasados no garantizan "
+        "resultados futuros.")
+
+
 def armar(filas_db) -> list[dict]:
     filas = [fila(*f) for f in filas_db]
-    for i, f in enumerate(sorted((f for f in filas if f["viable"]), key=lambda f: -f["expectativa_r"]), 1):
+    grupos = {g["temporalidad"]: g for g in resumen_conjunto(filas)}
+    for f in filas:
+        g = grupos.get(f["temporalidad"])
+        if g and g["valida"] and f["n_setups"] < N_MIN_VIABLE:
+            _heredar_conjunto(f, g)
+            f["expectativa_rank"] = g["expectativa_r"]
+    for i, f in enumerate(sorted((f for f in filas if f["viable"]),
+                                 key=lambda f: -(f.get("expectativa_rank", f["expectativa_r"]))), 1):
         f["rank"] = i
     return sorted(filas, key=lambda f: (f.get("rank") or 10**6, f["simbolo"], f["temporalidad"]))
 
@@ -121,6 +167,7 @@ def procesar(_payload: dict) -> tuple[int, dict]:
     except Exception as e:
         return 500, {"error": str(e)}
     return 200, {"catalogo": entradas, "total": len(entradas), "activos_todos": activos, "robots": [],
+                 "conjunto_por_temporalidad": resumen_conjunto(activos),
                  "vela_medianoche_todos": _vela_medianoche_todos()}
 
 
@@ -135,7 +182,10 @@ def demo() -> None:
         ("NZDUSD", "Intraday D", "compra", "t6", None, None, None),
     ])
     f = {x["simbolo"]: x for x in filas}
-    assert f["EURUSD"]["veredicto"] == "INSUFICIENTE" and not f["EURUSD"]["viable"]
+    # Intraday D: XAUUSD (40, +0.3R) + EURUSD (2, -1R) juntos = 42 setups, +0.238R -> temporalidad valida en conjunto:
+    # EURUSD (muestra propia chica, 2 < 10) hereda el veredicto del conjunto; USDJPY/NZDUSD sin tendencia/datos no
+    assert f["EURUSD"]["veredicto"] == "RECOMENDABLE" and f["EURUSD"]["viable"] and f["EURUSD"]["fuente"] == "conjunto de activos"
+    assert "Respaldado por el conjunto" in f["EURUSD"]["descripcion_larga"] and "rank" in f["EURUSD"]
     assert f["XAUUSD"]["viable"] and f["XAUUSD"]["n_setups"] == 40 and f["XAUUSD"]["actualizado_en"] == "t2" and f["XAUUSD"]["backtest_en"] == "t3"
     assert f["XAUUSD"]["rank"] == 1 and filas[0]["simbolo"] == "XAUUSD"
     assert f["EURGBP"]["viable"] is False and f["EURGBP"]["veredicto"] == "NO VALIDA" and f["EURGBP"]["aplica"] is False  # +0.78R en 15m: no se recomienda
@@ -144,7 +194,26 @@ def demo() -> None:
     assert f["GBPUSD"]["direccion"] == "compra" and not f["GBPUSD"]["viable"]  # swing bajista: no se recomienda
     assert f["GBPUSD"]["veredicto"] == "NO RECOMENDABLE"
     assert f["USDJPY"]["n_setups"] == 0 and f["USDJPY"]["winrate"] is None  # sin tendencia: sin cifras
-    assert f["NZDUSD"]["expectativa_r"] is None and f["NZDUSD"]["fuente"] is None
+    assert f["USDJPY"]["viable"] is False and f["USDJPY"]["veredicto"] == "NO RECOMENDABLE"  # el conjunto es valido pero sin tendencia no hay direccion
+    assert f["NZDUSD"]["expectativa_r"] is None and f["NZDUSD"]["viable"] is True  # sin datos propios: hereda el conjunto
+    # conjunto: solo temporalidades con ventaja; Scalping 15m no aparece
+    c = {g["temporalidad"]: g for g in resumen_conjunto(filas)}
+    assert set(c) == {"Intraday D", "Swing (S)"} and c["Intraday D"]["n_setups"] == 42 and c["Intraday D"]["valida"]
+    assert c["Intraday D"]["expectativa_r"] == round((40 * 0.3 - 2) / 42, 4) and c["Swing (S)"]["activos"] == 1
+    # conjunto con pocos setups o expectativa negativa: nadie hereda; muestra propia suficiente se juzga sola
+    g2 = {g["temporalidad"]: g for g in resumen_conjunto(armar([
+        ("AAA", "Swing (M)", "compra", "t", {"compra": bt(8, 0.5, 0.4)}, None, None),
+        ("BBB", "Swing (M)", "compra", "t", {"compra": bt(15, 0.3, -0.2)}, None, None)]))}
+    assert g2["Swing (M)"]["n_setups"] == 23 and g2["Swing (M)"]["valida"] is False
+    f2 = {x["simbolo"]: x for x in armar([
+        ("AAA", "Intraday D", "compra", "t", {"compra": bt(8, 0.5, 0.4)}, None, None),
+        ("BBB", "Intraday D", "compra", "t", {"compra": bt(15, 0.3, -0.2)}, None, None),
+        ("CCC", "Intraday D", "compra", "t", {"compra": bt(40, 0.5, 0.5)}, None, None)])}
+    assert f2["AAA"]["viable"] and f2["AAA"]["fuente"] == "conjunto de activos"  # 63 setups juntos, +0.28R
+    assert f2["BBB"]["veredicto"] == "NO RECOMENDABLE" and f2["BBB"]["fuente"] == "backtest reciente"  # 15 propios y negativos
+    assert f2["CCC"]["veredicto"] == "RECOMENDABLE" and f2["CCC"]["fuente"] == "backtest reciente"
+    f3 = armar([("AAA", "Swing (M)", "compra", "t", {"compra": bt(8, 0.5, 0.4)}, None, None)])
+    assert f3[0]["veredicto"] == "INSUFICIENTE" and not f3[0]["viable"]  # conjunto de 8 setups: no alcanza
     assert f["XAUUSD"]["simbolo_xm"] == "GOLD" and f["EURUSD"]["simbolo_xm"] == "EURUSD"
     assert len(SIMBOLO_XM) == 34 and SIMBOLO_XM["US500"] == "US500Cash" and SIMBOLO_XM.get("AMXL") is None
     from pathlib import Path
