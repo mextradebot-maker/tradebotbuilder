@@ -171,6 +171,25 @@ def _devolver(libro, aid: int, ref: str) -> bool:
         return False
 
 
+_ultimo_aviso: threading.Thread | None = None  # solo para que la autoprueba espere al hilo
+
+
+def _avisar_en_hilo(alumno: dict, eventos: list) -> None:
+    """Avisos reales (correo/Telegram/Slack, hasta 20 s cada uno) en un hilo daemon: la respuesta al alumno no espera."""
+    global _ultimo_aviso
+
+    def _correr():
+        try:
+            from api import mayordomo_cuenta  # import perezoso: evita el ciclo
+
+            mayordomo_cuenta.avisar_eventos(alumno, eventos)
+        except Exception as e:
+            _log.warning("mayordomo: aviso en hilo fallo tipo=%s", type(e).__name__)
+
+    _ultimo_aviso = threading.Thread(target=_correr, name="mayordomo-aviso", daemon=True)
+    _ultimo_aviso.start()
+
+
 def procesar_chat(datos: dict, headers: dict, sesion=None, **kw) -> tuple[int, dict]:
     if sesion is None:
         from api.alumnos import _alumno as sesion
@@ -179,8 +198,7 @@ def procesar_chat(datos: dict, headers: dict, sesion=None, **kw) -> tuple[int, d
         return 401, {"error": "sin_sesion"}
     datos = datos if isinstance(datos, dict) else {}
     if kw.get("avisador") is None:  # ponytail: el defecto real va aqui (no en responder) para que las pruebas no manden correos
-        from api.mayordomo_cuenta import avisar_eventos  # import perezoso: evita el ciclo
-        kw["avisador"] = avisar_eventos
+        kw["avisador"] = _avisar_en_hilo  # fire-and-forget; el avisador inyectado (pruebas) sigue sincrono
     return responder(alumno, datos.get("mensaje"), datos.get("historial"), **kw)
 
 
@@ -333,7 +351,30 @@ def demo() -> None:
         llamados.clear()
         kw = {"cliente": _Cliente(_texto("a")), "libro": _Libro(gratis=7), "ahora": reloj}
         assert procesar_chat({"mensaje": "hola"}, {}, sesion=lambda h: {"id": 19}, **kw)[0] == 200
+        _ultimo_aviso.join(5)  # el aviso por defecto corre en un hilo
         assert llamados == [(19, "poco_gratis")]
+
+        # el aviso real es lento (hasta 20 s por llamada): la respuesta no lo espera
+        soltar, empezo = threading.Event(), threading.Event()
+        def lento(al, evs):
+            empezo.set()
+            soltar.wait(5)
+        real_eventos, cuenta.avisar_eventos = cuenta.avisar_eventos, lento
+        try:
+            kw = {"cliente": _Cliente(_texto("a")), "libro": _Libro(gratis=7), "ahora": reloj}
+            t0 = time.monotonic()
+            assert procesar_chat({"mensaje": "hola"}, {}, sesion=lambda h: {"id": 20}, **kw)[0] == 200
+            assert time.monotonic() - t0 < 2 and not soltar.is_set()
+            assert empezo.wait(2) and _ultimo_aviso.is_alive()  # sigue corriendo despues de responder
+            soltar.set()
+            _ultimo_aviso.join(5)
+            def roto(al, evs): raise RuntimeError("caido")  # un aviso que revienta en el hilo no afecta nada
+            cuenta.avisar_eventos = roto
+            kw = {"cliente": _Cliente(_texto("a")), "libro": _Libro(gratis=7), "ahora": reloj}
+            assert procesar_chat({"mensaje": "hola"}, {}, sesion=lambda h: {"id": 21}, **kw)[0] == 200
+            _ultimo_aviso.join(5)
+        finally:
+            cuenta.avisar_eventos = real_eventos
     finally:
         cuenta.avisar = real
 

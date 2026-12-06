@@ -22,9 +22,9 @@ AVISOS = {
 
 def _paquetes() -> list:
     try:
-        from api import mayordomo_pagos  # Task 5; puede no existir todavia
+        from api import mayordomo_pagos  # import perezoso: evita el ciclo
 
-        return list(mayordomo_pagos.paquetes())
+        return [{"id": k, "mensajes": v["mensajes"], "mxn": v["mxn"]} for k, v in mayordomo_pagos.paquetes().items()]
     except Exception:
         return []
 
@@ -160,7 +160,13 @@ def demo() -> None:
     assert procesar_estado({}, sesion=ses, libro=l)[0] == 401
     st, c = procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq)
     assert st == 200 and c["gratis"] == 30 and c["paquetes"] == paq() and c["perfil"] == {} and c["alumno"]["id"] == 7
-    assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l)[1]["paquetes"] == []  # sin Task 5 -> []
+    assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l)[1]["paquetes"] == []  # sin paquetes configurados -> []
+    previo = os.environ.get("MTB_MAYORDOMO_PAQUETES")
+    os.environ["MTB_MAYORDOMO_PAQUETES"] = '{"p100": {"mensajes": 100, "mxn": 99}, "malo": {"mensajes": 0, "mxn": 1}}'
+    try:  # forma que pinta el panel: [{id, mensajes, mxn}], desde api.mayordomo_pagos.paquetes()
+        assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l)[1]["paquetes"] == [{"id": "p100", "mensajes": 100, "mxn": 99}]
+    finally:
+        os.environ.pop("MTB_MAYORDOMO_PAQUETES") if previo is None else os.environ.__setitem__("MTB_MAYORDOMO_PAQUETES", previo)
 
     assert procesar_guardar_perfil({"tono": "formal"}, {}, sesion=ses, libro=l)[0] == 401
     assert procesar_guardar_perfil({"tono": "formal", "rol": "admin"}, {"Cookie": "x"}, sesion=ses, libro=l) == (200, {"perfil": {"tono": "formal"}})

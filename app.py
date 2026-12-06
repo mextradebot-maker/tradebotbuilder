@@ -40,7 +40,7 @@ _RATE_LIMITE = int(os.environ.get("MTB_API_RATE_LIMIT", "30"))  # peticiones
 _RATE_VENTANA = int(os.environ.get("MTB_API_RATE_WINDOW", "10"))  # segundos
 _rate_lock = threading.Lock()
 _rate_marcas: dict[str, list[float]] = {}
-_CABECERAS_AUTH = ("authorization", "x-mtb-service-key", "x-admin-key", "x-hotmart-hottok", "cookie")
+_CABECERAS_AUTH = ("authorization", "x-mtb-service-key", "x-admin-key", "x-hotmart-hottok", "x-signature", "cookie")  # x-signature: webhook de Mercado Pago
 
 
 def _excedido(ip: str, ahora: float, limite: int = _RATE_LIMITE, ventana: int = _RATE_VENTANA) -> bool:
@@ -197,6 +197,37 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(datos)
 
 
+CONCILIACION_S = 3600  # Mercado Pago: pagos aprobados cuyo webhook no llego (cada hora, ventana de 48 h)
+
+
+def _bucle_conciliacion(conciliar=None, pausa=time.sleep, intervalo: int = CONCILIACION_S, vueltas: int | None = None) -> None:
+    """Hilo daemon: acredita los pagos aprobados que el webhook no entrego. Nunca tumba el proceso; el log lleva solo la clase del error
+    (sin cuerpos, cabeceras ni referencias)."""
+    if conciliar is None:
+        from api.mayordomo_pagos import conciliar
+    while vueltas is None or vueltas > 0:
+        try:
+            n = conciliar()
+            if n:
+                logging.info("conciliacion mayordomo: %d pagos acreditados", n)
+        except Exception as e:
+            logging.warning("conciliacion mayordomo fallo tipo=%s", type(e).__name__)
+        pausa(intervalo)
+        vueltas = None if vueltas is None else vueltas - 1
+
+
+def _iniciar_conciliacion() -> threading.Thread | None:
+    if os.environ.get("MAYORDOMO_CONCILIACION", "1") == "0":
+        return None
+    if not os.environ.get("MTB_MP_ACCESS_TOKEN"):
+        logging.info("conciliacion mayordomo omitida: falta MTB_MP_ACCESS_TOKEN")
+        return None
+    hilo = threading.Thread(target=_bucle_conciliacion, name="conciliacion-mayordomo", daemon=True)
+    hilo.start()
+    logging.info("conciliacion de pagos del Mayordomo activa (cada %d s)", CONCILIACION_S)
+    return hilo
+
+
 def _segundo_plano(grupo: tuple[int, int] | None = None, solo_refresco: bool = False, sin_refresco: bool = False) -> None:
     """Proceso hijo: refresco, carga historica y backtest largo (o solo el refresco de un grupo de activos). Fuera del proceso HTTP para que su CPU no le quite el
     GIL a /salud (healthcheck de 4 s → Swarm reinicia el contenedor → 502 de Cloudflare). nice 10: el kernel prefiere
@@ -224,6 +255,8 @@ def _segundo_plano(grupo: tuple[int, int] | None = None, solo_refresco: bool = F
 
         backtest_largo.iniciar_en_segundo_plano()
         logging.info("backtest largo incremental activo")
+    if os.environ.get("DATABASE_URL"):
+        _iniciar_conciliacion()
     threading.Event().wait()  # los hilos son daemon: el hijo vive mientras ellos trabajan
 
 
@@ -328,7 +361,44 @@ def demo() -> None:
     assert specs[0]["proc"] is vivo  # no se toca el que seguia vivo
     assert specs[1]["proc"] is not muerto and specs[1]["proc"].is_alive()  # el muerto se reemplazo por uno vivo
 
-    print("app.demo() OK — limite por IP, cabeceras de seguridad y vigilante de hijos funcionan")
+    # conciliacion: sigue tras un fallo (solo la clase en el log), cuenta vueltas, y el hilo se omite con MAYORDOMO_CONCILIACION=0 / sin token
+    llamadas, dormidas = [], []
+
+    def conciliar_falso():
+        llamadas.append(1)
+        if len(llamadas) == 1:
+            raise RuntimeError("token=secreto-xyz")
+        return 2
+
+    class _Cap(logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.r = []
+
+        def emit(self, rec):
+            self.r.append(rec.getMessage())
+
+    cap = _Cap()
+    logging.getLogger().addHandler(cap)
+    previo = logging.getLogger().level
+    logging.getLogger().setLevel(logging.INFO)
+    try:
+        _bucle_conciliacion(conciliar_falso, pausa=dormidas.append, intervalo=7, vueltas=3)
+        assert len(llamadas) == 3 and dormidas == [7, 7, 7]
+        assert any("RuntimeError" in m for m in cap.r) and not any("secreto" in m for m in cap.r)
+        viejo = {k: os.environ.pop(k, None) for k in ("MAYORDOMO_CONCILIACION", "MTB_MP_ACCESS_TOKEN")}
+        try:
+            assert _iniciar_conciliacion() is None  # sin token
+            os.environ["MTB_MP_ACCESS_TOKEN"], os.environ["MAYORDOMO_CONCILIACION"] = "t", "0"
+            assert _iniciar_conciliacion() is None  # apagada
+        finally:
+            for k, v in viejo.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    finally:
+        logging.getLogger().removeHandler(cap)
+        logging.getLogger().setLevel(previo)
+
+    print("app.demo() OK — limite por IP, cabeceras de seguridad, vigilante de hijos y conciliacion funcionan")
 
 
 if __name__ == "__main__":
