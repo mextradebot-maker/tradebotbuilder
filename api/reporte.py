@@ -204,6 +204,37 @@ def procesar_reporte(headers: dict, qs: dict | None = None) -> tuple[int, dict]:
         return 503, {"error": f"snapshots no disponibles: {type(e).__name__}"}
 
 
+def publico(rep: dict) -> dict:
+    """Recorte del reporte para el sitio/panel (sin clave): solo lo operable hoy. Los setups intradia (aplica=false) no salen."""
+    es = rep["estrategias"]
+    campos = ("simbolo", "temporalidad", "direccion", "entrada", "stop", "tp", "precio_actual", "distancia_pct", "modo_entrada", "velas_desde_confirmacion")
+    return {
+        "generado_en": rep["generado_en"],
+        "setups": [{k: v.get(k) for k in campos} for v in es["estructural"]["setups"]],
+        "vela_medianoche": (es.get("vela_medianoche") or {}).get("candidatos"),  # None = sin dato
+        "swing_express": es["swing_express"]["activos"],  # tendencia de compra en Swing; aun sin entrada/stop
+        "valida_en": es["estructural"]["valida_en"],
+        "aviso": "Solo Diario y Swing tienen respaldo historico. Resultados pasados no garantizan resultados futuros; operar implica riesgo de perdida.",
+    }
+
+
+def procesar_publico() -> tuple[int, dict]:
+    """GET /api/setups-ahora (sin clave): lo operable hoy para el sitio y el panel."""
+    try:
+        snaps = _leer_snapshots()
+        from api.setups import _precio_ref
+
+        try:
+            from motor_smc.vela_medianoche import candidatos
+
+            vm = candidatos()
+        except Exception:
+            vm = None
+        return 200, publico(setups_vigentes(snaps, {sim: _precio_ref(sim) for sim in {s["simbolo"] for s in snaps}}, vm, None))
+    except Exception as e:
+        return 503, {"error": f"setups no disponibles: {type(e).__name__}"}
+
+
 def demo() -> None:
     def snap(sim, temp, velas, confirmados, tend="compra"):
         return {"simbolo": sim, "temporalidad": temp, "tendencia_actual": tend,
@@ -282,6 +313,13 @@ def demo() -> None:
     from master.despachador import vigentes as _v
     cs = [{**st(i, "long", 2642.5 + i, 2635.0), "indice_conocido": i} for i in (490, 495, 498)]
     assert setups_vigentes([snap("XAUUSD", "Intraday 1H", 500, cs)])["vigentes"][0]["entrada"] == _v(cs, 500, None)[-1]["entrada"]
+
+    # publico: solo lo operable (Diario/Swing); el intradia no sale, y no filtra campos internos
+    pu = publico(setups_vigentes(sn, pp, None, op))
+    assert [s["simbolo"] for s in pu["setups"]] == ["CADJPY", "EURJPY"] or [s["simbolo"] for s in pu["setups"]] == ["EURJPY", "CADJPY"], pu
+    assert "robots_activos" not in pu["setups"][0] and pu["vela_medianoche"] is None
+    pi = publico(setups_vigentes([snap("EURGBP", "Scalping 15m", 400, [{**st(395, "long", 0.8700, 0.8690), "indice_conocido": 396}])], {"EURGBP": (1, 0.8702)}, None, None))
+    assert pi["setups"] == [], pi
 
     previa = os.environ.pop("MTB_SERVICE_KEY", None)
     try:
