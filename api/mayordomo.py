@@ -178,6 +178,9 @@ def procesar_chat(datos: dict, headers: dict, sesion=None, **kw) -> tuple[int, d
     if not alumno:
         return 401, {"error": "sin_sesion"}
     datos = datos if isinstance(datos, dict) else {}
+    if kw.get("avisador") is None:  # ponytail: el defecto real va aqui (no en responder) para que las pruebas no manden correos
+        from api.mayordomo_cuenta import avisar_eventos  # import perezoso: evita el ciclo
+        kw["avisador"] = avisar_eventos
     return responder(alumno, datos.get("mensaje"), datos.get("historial"), **kw)
 
 
@@ -318,6 +321,21 @@ def demo() -> None:
     c, l = _Cliente(_texto("a")), _Libro(gratis=7)
     st, cuerpo = responder({"id": 15}, "hola", [], cliente=c, libro=l, avisador=malo, ahora=reloj)
     assert st == 200 and cuerpo["respuesta"] == "a" and l.s["gratis"] == 6 and l.devueltos == []
+
+    # avisos: avisar (uno por evento) via el adaptador de api.mayordomo_cuenta; procesar_chat lo usa por defecto
+    from api import mayordomo_cuenta as cuenta
+    llamados, real = [], cuenta.avisar
+    cuenta.avisar = lambda al, ev: llamados.append((al["id"], ev))
+    try:
+        c, l = _Cliente(_texto("a")), _Libro(gratis=1, comprado=10)  # 11 -> 10: uso_comprados + saldo_bajo
+        assert responder({"id": 18}, "hola", [], cliente=c, libro=l, avisador=cuenta.avisar_eventos, ahora=reloj)[0] == 200
+        assert llamados == [(18, "uso_comprados"), (18, "saldo_bajo")]
+        llamados.clear()
+        kw = {"cliente": _Cliente(_texto("a")), "libro": _Libro(gratis=7), "ahora": reloj}
+        assert procesar_chat({"mensaje": "hola"}, {}, sesion=lambda h: {"id": 19}, **kw)[0] == 200
+        assert llamados == [(19, "poco_gratis")]
+    finally:
+        cuenta.avisar = real
 
     # limite de frecuencia: 3 s entre mensajes y 30 por hora, por alumno
     t = [5000.0]
