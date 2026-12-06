@@ -310,7 +310,7 @@ function proximaActualizacionTexto(){
   if (!ultimo) { ultimo = new Date(ahora); ultimo.setDate(ultimo.getDate() - 1); ultimo.setHours(13, 0, 0, 0); }
   var hhProximo = String(candidato.getHours()).padStart(2, '0');
   var hhUltimo = String(ultimo.getHours()).padStart(2, '0');
-  return 'Analisis mas reciente: ' + hhUltimo + ':00. El catalogo se actualiza 3 veces al dia (00:00, 08:00 y 13:00). Proxima actualizacion aproximada: ' + hhProximo + ':00. Conecta tu cuenta y opera antes de esa hora para operar con la tendencia vigente.';
+  return 'Analisis mas reciente: ' + hhUltimo + ':00. El analisis se actualiza en cada cierre de vela de cada temporalidad. Conecta tu cuenta y opera antes de esa hora para operar con la tendencia vigente.';
 }
 function nombreRobotLegible(r){ return esc(String(r).replace(/\\_/g, '_')); }
 function badgeActivo(a){
@@ -1389,10 +1389,10 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
   const TF_SIN_VENTAJA = ['Scalping 15m', 'Scalping 30m', 'Intraday 1H', 'Intraday 4H']; // misma lista que api/catalogo.py SIN_VENTAJA
   const AVISO_TF = "En las pruebas con velas de XM (SMC / Estructural) no mostró ventaja en 15 min, 30 min, 1 h ni 4 h: resultado negativo después de costos. Lo medido solo respalda Diario y Swing. Resultados pasados no garantizan resultados futuros.";
   function veredicto(f) {
-    const v = String(f.veredicto || '').trim(), u = v.toUpperCase();
+    const v = String(f.veredicto || '').trim(), u = v.toUpperCase().replace(/_/g, ' ');
     if (u === 'NO VALIDA') return 'Estrategia no válida para esta temporalidad';
     if (u === 'RECOMENDABLE') return 'Expectativa positiva';
-    if (u === 'NO_RECOMENDABLE') return 'Expectativa negativa';
+    if (u === 'NO RECOMENDABLE') return 'Expectativa negativa';
     if (u === 'INSUFICIENTE') return 'Pocas señales históricas';
     return v || (f.viable === true ? 'Expectativa positiva' : 'Expectativa negativa');
   }
@@ -1515,7 +1515,10 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
     const opDet = window.MTB_OPORT_DET || {}; // oportunidades vigentes primero
     const opItems = Object.values(c.groups).flat().filter(([s]) => opDet[s]);
     const opGrupo = opItems.length ? `<optgroup label="Oportunidades vigentes">${opItems.map(([s, n]) => `<option value="${s}">${s} · ${esc(n)}</option>`).join('')}</optgroup>` : '';
-    const activos = opGrupo + Object.entries(c.groups).map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([s, n]) => `<option value="${s}"${s === st.simbolo ? ' selected' : ''}>${s} · ${esc(n)}</option>`).join('')}</optgroup>`).join('');
+    const opOpcion = ([s, n]) => `<option value="${s}"${s === st.simbolo ? ' selected' : ''}>${s} · ${esc(n)}</option>`;
+    const opGrupo2 = opItems.length ? `<optgroup label="Oportunidades vigentes">${opItems.map(opOpcion).join('')}</optgroup>` : '';
+    // un activo con oportunidad aparece solo en su grupo de arriba (antes salia dos veces)
+    const activos = opGrupo2 + Object.entries(c.groups).map(([g, items]) => [g, items.filter(([s]) => !opDet[s])]).filter(([, items]) => items.length).map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(opOpcion).join('')}</optgroup>`).join('');
     const modos = [['demo', 'DEMO', 'Cuenta de práctica, gratis'], ['real', 'REAL', 'Dinero real, requiere membresía']].map(([v, t, d]) => `<label class="mf-opt"><input type="radio" name="mfModo" value="${v}"${st.modo === v ? ' checked' : ''}><span class="mf-opt-body"><strong>${t}</strong><span class="mf-opt-stats">${d}</span></span></label>`).join('');
     $('mfCuerpo').innerHTML = `<form id="mfForm" novalidate>
 <section class="mf-step"><h3><span class="mf-num" aria-hidden="true">1</span>Qué operar</h3>
@@ -1564,7 +1567,9 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
     if (noRec) $('mfRiesgoTxt').innerHTML = sinVentaja && st.estrategia !== VM ? `<strong>Estrategia no válida para esta temporalidad.</strong> ${esc(st.temporalidad)}: ${esc(AVISO_TF)} Puedes descargar el robot, pero el histórico no lo respalda en esta temporalidad; Diario y Swing sí.` : st.estrategia === VM
       ? `<strong>Vela de Medianoche no tiene expectativa medida para ${st.simbolo}.</strong> Es un disparador mecánico (compra la ruptura del máximo de ayer), sin backtest que lo respalde en este activo. Puedes descargarlo, pero opera sin esa referencia.`
       : f
-      ?`<strong>${st.simbolo} en ${esc(st.temporalidad)} tiene expectativa negativa en su histórico.</strong> ${lineaStats(f)} · Resultado histórico: ${esc(veredicto(f))}. Puedes descargarlo, pero el riesgo de perder es mayor.`
+      ? (String(f.veredicto || '').toUpperCase() === 'INSUFICIENTE'
+        ? `<strong>${st.simbolo} en ${esc(st.temporalidad)} tiene muy pocas señales históricas.</strong> ${lineaStats(f)}. Con tan pocos casos no se puede medir su expectativa, ni a favor ni en contra. Puedes descargarlo, pero opera sin esa referencia.`
+        : `<strong>${st.simbolo} en ${esc(st.temporalidad)} tiene expectativa negativa en su histórico.</strong> ${lineaStats(f)} · Resultado histórico: ${esc(veredicto(f))}. Puedes descargarlo, pero el riesgo de perder es mayor.`)
       : `<strong>No hay datos de backtest para ${st.simbolo} en ${esc(st.temporalidad)}.</strong> No sabemos cómo se ha comportado esta combinación; trátala como sin información suficiente.`;
     // licencia: REAL sin membresía bloquea; DEMO amarrada avisa
     const bloqueo = st.modo === 'real' && (st.bloqueoReal || (st.lic && st.lic.real === false));

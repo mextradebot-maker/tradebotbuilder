@@ -45,6 +45,7 @@ MAX_DISTANCIA_R = 3.0    # entrada a mas de 3 veces el riesgo del propio setup (
 # (la distancia en R hace el trabajo fino; la muestra de swing es chica). Temporalidad sin entrada: sin tope de zona.
 # En swing el riesgo del setup es enorme (~12 %), asi que 3 R deja pasar entradas a 25-30 % del precio, que no se llenan: tope en % solo ahi.
 MAX_DISTANCIA_PCT_SWING = 15.0
+MAX_AVANCE_TP = 0.5      # el precio ya recorrio >= 50 % del camino entrada→objetivo: la ganancia que queda no paga el riesgo (JP225 Diario, 6 dic 2026: 59 %, R:R real 0.49)
 MAX_ZONA_VELAS = {"Scalping 15m": 40, "Scalping 30m": 40, "Intraday 1H": 40, "Intraday 4H": 60, "Intraday D": 60,
                   "Swing (S)": 26, "Swing (M)": 12}
 
@@ -71,6 +72,10 @@ def motivo_descarte(s: dict, velas, ref_cierre, temporalidad: str | None = None)
     riesgo = abs(float(s["entrada"]) - float(s["stop"])) if s.get("entrada") and s.get("stop") else 0
     if ref_cierre and riesgo and abs(float(s["entrada"]) - float(ref_cierre)) / riesgo > MAX_DISTANCIA_R:
         return "distancia"
+    if ref_cierre and s.get("entrada") and s.get("tp") is not None:  # "corrido": el precio ya recorrio buena parte del camino entrada→objetivo
+        e, tp, p = float(s["entrada"]), float(s["tp"]), float(ref_cierre)
+        if tp != e and (p - e) / (tp - e) >= MAX_AVANCE_TP:
+            return "corrido"
     return None
 
 
@@ -745,6 +750,14 @@ def demo() -> None:
     wmt = {"direccion": "long", "entrada": 91.56, "stop": 70.0, "indice_conocido": 83, "indice_confirmacion": 80}
     assert motivo_descarte(wmt, 84, 131.35, "Swing (M)") == "distancia"                         # 1.8 R pero 30 % lejos: tope % de swing
     assert motivo_descarte(wmt, 84, 131.35, "Intraday D") is None                               # el tope % es solo de swing
+    # "corrido": JP225 Diario real de hoy (venta, entrada 68492, stop 71956, tp 54256, precio 60084 = 59 % del camino) NO es vigente
+    jp = {"direccion": "short", "entrada": 68492.0, "stop": 71956.14286, "tp": 54256.0, "indice_conocido": 80, "indice_confirmacion": 79}
+    assert motivo_descarte(jp, 82, 60084.0, "Intraday D") == "corrido"
+    assert motivo_descarte(jp, 82, 68000.0, "Intraday D") is None                                # 3 % del camino: todavia sirve
+    cp = {**jp, "direccion": "long", "entrada": 100.0, "stop": 95.0, "tp": 115.0}
+    assert motivo_descarte(cp, 82, 108.0, "Intraday D") == "corrido"                              # compra, 53 % del camino
+    assert motivo_descarte(cp, 82, 103.0, "Intraday D") is None                                   # compra, 20 %: sirve
+    assert motivo_descarte(cp, 82, 99.0, "Intraday D") is None                                    # precio aun por debajo de la entrada: sirve
     assert vigentes([fresco], None, None) == [fresco]                                           # API vieja / sin dato: no filtra
     assert filtros_autorizaciones() == ("", [])
     w, p = filtros_autorizaciones(desde="2026-10-01", hasta="2026-10-31", usuario="Ricardo", nombre="Oro", activo="gold", evento="aceptada")

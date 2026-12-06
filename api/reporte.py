@@ -53,7 +53,7 @@ def setups_vigentes(snapshots: list[dict], precios: dict | None = None, vela_med
 
     precios = precios or {}
     vigentes, sin_setup, tendencias = [], 0, {}
-    descartados = {"resuelto": 0, "solo_compras": 0, "edad": 0, "zona_vieja": 0, "distancia": 0}
+    descartados = {"resuelto": 0, "solo_compras": 0, "edad": 0, "zona_vieja": 0, "distancia": 0, "corrido": 0}
     sin_precio = 0
     for s in snapshots:
         r = s.get("respuesta") or {}
