@@ -1,5 +1,9 @@
 """Libro de créditos y perfil del Mayordomo MTB (asistente de chat del panel).
 
+Pruebas: `MTB_SIN_MIGRACIONES=1 uv run python -m persistencia.mayordomo` (importar `persistencia` migra
+DATABASE_URL si no se pone esa variable). Las pruebas con BD solo corren con MTB_SIN_MIGRACIONES=1 y
+MTB_TEST_DATABASE_URL (base desechable; nunca la de produccion).
+
 Reglas: 30 mensajes gratis por alumno (una sola vez, no se renuevan) y bolsas compradas que no vencen.
 Se gasta primero `gratis`, luego `comprado`. Se debita ANTES de responder; si la respuesta falla, el
 llamador usa `devolver_uso`. El saldo es la suma del libro (`mayordomo_creditos`), nunca un contador.
@@ -12,7 +16,7 @@ import uuid
 from .conexion import get_conn
 
 BIENVENIDA = 30
-_LOCK = 7204042902  # pg_advisory_xact_lock(_LOCK, alumno_id): serializa los movimientos de un alumno
+_LOCK = 1_204_042_902  # pg_advisory_xact_lock(int4, int4): _LOCK debe caber en int4 (< 2**31); serializa los movimientos de un alumno
 BOLSAS = ("gratis", "comprado")
 
 _OPCIONES = {
@@ -88,7 +92,7 @@ def activar_bienvenida(alumno_id: int) -> bool:
 def debitar(alumno_id: int) -> str | None:
     """Gasta 1 mensaje (gratis primero). Devuelve el ref del uso, o None si no hay saldo."""
     with get_conn() as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (_LOCK, alumno_id))
+        conn.execute("SELECT pg_advisory_xact_lock(%s::int, %s::int)", (_LOCK, alumno_id))
         bolsa = bolsa_a_gastar(saldos(_movs(conn, alumno_id)))
         if bolsa is None:
             return None
@@ -106,14 +110,21 @@ def devolver_uso(alumno_id: int, ref: str) -> None:
             _insertar(conn, alumno_id, row[0], 1, "devolucion", ref)
 
 
+def _positivo(mensajes) -> None:
+    if not isinstance(mensajes, int) or isinstance(mensajes, bool) or mensajes <= 0:
+        raise ValueError("mensajes debe ser un entero mayor que 0")
+
+
 def acreditar(alumno_id: int, mensajes: int, ref: str) -> bool:
     """Compra aprobada. False si ese ref ya se acreditó (Hotmart reintenta)."""
+    _positivo(mensajes)
     with get_conn() as conn:
         return _insertar(conn, alumno_id, "comprado", mensajes, "compra", ref)
 
 
 def revertir_compra(alumno_id: int, mensajes: int, ref: str) -> bool:
     """Reembolso o contracargo: resta lo acreditado (el saldo puede quedar negativo)."""
+    _positivo(mensajes)
     with get_conn() as conn:
         return _insertar(conn, alumno_id, "comprado", -mensajes, "reversa", ref)
 
@@ -130,7 +141,7 @@ def estado(alumno_id: int, limite: int = 20) -> dict:
         rows = conn.execute(
             """SELECT creado_en, motivo, delta, bolsa, ref FROM mayordomo_creditos
                WHERE alumno_id = %s ORDER BY id DESC LIMIT %s""", (alumno_id, limite)).fetchall()
-    return {**s, "movimientos": [{"fecha": r[0], "motivo": r[1], "delta": r[2], "bolsa": r[3], "ref": r[4]} for r in rows]}
+    return {**s, "movimientos": [{"fecha": r[0].isoformat(), "motivo": r[1], "delta": r[2], "bolsa": r[3], "ref": r[4]} for r in rows]}
 
 
 # ---- perfil ----
@@ -168,9 +179,22 @@ def demo() -> None:
     assert _sanear({"activos": [f"S{i}" for i in range(15)] + ["EURUSD", "EURUSD"]})["activos"] == [f"S{i}" for i in range(10)]
     assert _sanear({"activos": ["DROP TABLE;", 5, "GOLD", "GOLD"]}) == {"activos": ["GOLD"]}
 
+    for malo in (0, -5, 2.5, True, "3"):
+        for f in (acreditar, revertir_compra):
+            try:
+                f(1, malo, "x")
+            except ValueError:
+                continue
+            raise AssertionError((f.__name__, malo))
+
     url = os.environ.get("MTB_TEST_DATABASE_URL")
+    previa = os.environ.get("DATABASE_URL")
     if not url:
         print("pruebas de BD omitidas (falta MTB_TEST_DATABASE_URL)", file=sys.stdout)
+    elif os.environ.get("MTB_SIN_MIGRACIONES") != "1":
+        print("pruebas de BD omitidas (poner MTB_SIN_MIGRACIONES=1)", file=sys.stdout)
+    elif previa and previa != url:
+        print("pruebas de BD omitidas (DATABASE_URL distinta de MTB_TEST_DATABASE_URL)", file=sys.stdout)
     else:
         os.environ["DATABASE_URL"] = url  # get_conn() solo lee DATABASE_URL: aqui apunta a la base de pruebas
         from .migraciones import _SQL_MAYORDOMO
@@ -190,7 +214,12 @@ def demo() -> None:
             # (b) con 1 credito, dos hilos a la vez: solo uno gasta
             ajuste(b, 1, "prueba")
             res = []
-            hilos = [threading.Thread(target=lambda: res.append(debitar(b))) for _ in range(2)]
+            barrera = threading.Barrier(2)
+
+            def _gastar():
+                barrera.wait()
+                res.append(debitar(b))
+            hilos = [threading.Thread(target=_gastar) for _ in range(2)]
             [h.start() for h in hilos]
             [h.join() for h in hilos]
             assert sorted(r is None for r in res) == [False, True], res
@@ -215,10 +244,21 @@ def demo() -> None:
             assert guardar_perfil(a, {"tono": "formal", "rol": "admin"}) == {"tono": "formal"}
             assert guardar_perfil(a, {"nivel": "avanzado"}) == {"tono": "formal", "nivel": "avanzado"}
             assert perfil(a) == {"tono": "formal", "nivel": "avanzado"} and perfil(b) == {}
-        finally:
             with get_conn() as conn:
-                conn.execute("DELETE FROM mayordomo_creditos WHERE alumno_id = ANY(%s)", (ids,))
-                conn.execute("DELETE FROM mayordomo_perfiles WHERE alumno_id = ANY(%s)", (ids,))
+                hay_alumnos = conn.execute("SELECT to_regclass('alumnos')").fetchone()[0]
+            if hay_alumnos:
+                assert alumno_id_por_correo("no-existe-mayordomo@example.invalid") is None
+            assert isinstance(estado(a)["movimientos"][0]["fecha"], str)
+        finally:
+            try:
+                with get_conn() as conn:
+                    conn.execute("DELETE FROM mayordomo_creditos WHERE alumno_id = ANY(%s)", (ids,))
+                    conn.execute("DELETE FROM mayordomo_perfiles WHERE alumno_id = ANY(%s)", (ids,))
+            finally:
+                if previa is None:
+                    os.environ.pop("DATABASE_URL", None)
+                else:
+                    os.environ["DATABASE_URL"] = previa
     print("persistencia.mayordomo.demo() OK", file=sys.stdout)
 
 
