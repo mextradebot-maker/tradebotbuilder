@@ -84,13 +84,15 @@ def _cliente_real():
     return anthropic.Anthropic(timeout=45.0, max_retries=1)  # lee ANTHROPIC_API_KEY del entorno
 
 
-def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas) -> str | None:
+def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas, on_uso=None) -> str | None:
     """Bucle manual de herramientas (tope MAX_VUELTAS). Devuelve el texto, o None si el modelo rehusa."""
     defs = herramientas.definiciones()
     for _ in range(MAX_VUELTAS):
         r = cliente.beta.messages.create(
             model=os.environ.get("MTB_MAYORDOMO_MODELO", MODELO_DEF), max_tokens=MAX_TOKENS, system=sistema,
             messages=msgs, tools=defs, betas=[BETA_FALLBACK], fallbacks="default")
+        if on_uso is not None:  # solo para medir costo (tools/medir_mayordomo.py); la app no lo usa
+            on_uso(r.usage)
         if r.stop_reason == "refusal":
             return None
         if r.stop_reason == "tool_use":
@@ -111,7 +113,7 @@ def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas) ->
 
 
 def responder(alumno: dict, mensaje: str, historial: list, cliente=None, libro=None, avisador=None,
-              herramientas=None, ahora=None) -> tuple[int, dict]:
+              herramientas=None, ahora=None, on_uso=None) -> tuple[int, dict]:
     if libro is None:
         from persistencia import mayordomo as libro
     if herramientas is None:
@@ -137,7 +139,7 @@ def responder(alumno: dict, mensaje: str, historial: list, cliente=None, libro=N
     devuelto = False
     try:  # desde aqui, todo fallo devuelve el mensaje: nunca se queda un cobro sin respuesta
         msgs = _limpiar_historial(historial) + [{"role": "user", "content": mensaje}]
-        texto = _conversar(cliente, sistema, msgs, alumno, herramientas)
+        texto = _conversar(cliente, sistema, msgs, alumno, herramientas, on_uso)
         if texto is None:  # refusal
             texto = TXT_REHUSO
             _log.info("mayordomo: refusal alumno=%s ref=%s", aid, ref)
@@ -311,6 +313,14 @@ def demo() -> None:
     assert k["max_tokens"] == 1500 and "tool_choice" not in k and k["model"] == "claude-sonnet-5-5"
     seg = c.llamadas[1]["messages"][-1]
     assert seg["role"] == "user" and seg["content"][0]["type"] == "tool_result" and seg["content"][0]["tool_use_id"] == "tu_1"
+
+    # on_uso: recibe response.usage de cada llamada al modelo (para medir costo)
+    usos = []
+    r1, r2 = _uso("mis_robots", {}), _texto("ok")
+    r1.usage, r2.usage = NS(input_tokens=10, output_tokens=2), NS(input_tokens=30, output_tokens=5)
+    c, l = _Cliente(r1, r2), _Libro(gratis=5)
+    assert responder({"id": 22}, "hola", [], cliente=c, libro=l, herramientas=_Herr(), ahora=reloj, on_uso=usos.append)[0] == 200
+    assert [(u.input_tokens, u.output_tokens) for u in usos] == [(10, 2), (30, 5)]
 
     # herramienta desconocida / input invalido no revienta el bucle
     c, l = _Cliente(_uso("no_existe", "raro"), _texto("ok")), _Libro(gratis=5)
