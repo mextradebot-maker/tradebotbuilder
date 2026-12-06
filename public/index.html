@@ -1540,11 +1540,19 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
       $('mfCatEstado').textContent = '';
       return;
     }
-    box.innerHTML = c.periods.map(([name, label]) => {
-      const f = fila(name), [cls, txt] = c.trend(f && (f.tendencia || f.direccion));
+    // oportunidades primero: las temporalidades con setup vigente de este activo van arriba, en verde y con su entrada/stop/objetivo;
+    // el resto queda colapsado (se puede elegir, pero no es lo primero que se ve)
+    const opDet = (window.MTB_OPORT_DET && window.MTB_OPORT_DET[st.simbolo]) || { setups: [] };
+    const opPorTf = {}; opDet.setups.forEach(s => { opPorTf[s.temporalidad] = s; });
+    const opcion = ([name, label]) => {
+      const f = fila(name), [cls, txt] = c.trend(f && (f.tendencia || f.direccion)), op = opPorTf[name];
+      if (op) return `<label class="mf-opt" style="border-color:#10b981;box-shadow:0 0 0 1px #10b98188"><input type="radio" name="mfTemp" value="${esc(name)}"${name === st.temporalidad ? ' checked' : ''}><span class="mf-opt-body"><span class="mf-opt-top"><strong>${label} · ${esc(name)}</strong><span class="ag-trend ag-up">Oportunidad viable</span></span><span class="mf-opt-stats mf-ok"><strong>${op.direccion === 'compra' ? 'Compra' : 'Venta'}</strong> · entrada ${op.entrada} · stop ${op.stop}${op.tp == null ? '' : ' · objetivo ' + op.tp}${op.rr_actual == null ? '' : ' · R:R ' + op.rr_actual}</span></span></label>`;
       const stats = !st.simbolo ? 'Elige un activo para ver sus datos' : f ? lineaStats(f) : 'Sin datos';
       return `<label class="mf-opt"><input type="radio" name="mfTemp" value="${esc(name)}"${name === st.temporalidad ? ' checked' : ''}><span class="mf-opt-body"><span class="mf-opt-top"><strong>${label} · ${esc(name)}</strong>${f ? `<span class="ag-trend ag-${cls}">${txt}</span>` : ''}</span><span class="mf-opt-stats">${stats}</span>${TF_SIN_VENTAJA.includes(name) ? '<span class="mf-opt-stats mf-no"><strong>Estrategia no válida para esta temporalidad</strong></span>' : f ? `<span class="mf-opt-stats ${f.viable === true ? 'mf-ok' : 'mf-no'}">${esc(veredicto(f))}</span>` : ''}</span></label>`;
-    }).join('');
+    };
+    const conOp = c.periods.filter(([n]) => opPorTf[n]), sinOp = c.periods.filter(([n]) => !opPorTf[n]);
+    const aviso = !st.simbolo || conOp.length ? '' : `<p class="mf-opt-stats mf-no" style="grid-column:1/-1"><strong>${esc(st.simbolo)} no tiene oportunidad vigente ahora.</strong></p>`;
+    box.innerHTML = conOp.map(opcion).join('') + aviso + (sinOp.length ? `<details style="grid-column:1/-1"><summary class="mf-opt-stats" style="cursor:pointer">${conOp.length ? 'Otras temporalidades (sin oportunidad ahora)' : 'Ver las temporalidades de ' + esc(st.simbolo || 'este activo')}</summary><div class="mf-temps" style="margin-top:8px">${sinOp.map(opcion).join('')}</div></details>` : '');
     $('mfCatEstado').textContent = { loading: 'Consultando el análisis del motor…', error: 'No se pudo cargar el análisis: no se pudo evaluar ninguna combinación; trátalas como sin información.', empty: 'El motor todavía no tiene análisis guardados.' }[c.state()] || '';
   }
   function actualizar() {
