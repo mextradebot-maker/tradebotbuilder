@@ -587,7 +587,7 @@ function renderQuantConnectLeanBacktester(containerId) {
   }
   var q = st.q.toUpperCase().trim();
   var lista = filas.filter(function(f){
-    return (!q || String(f.simbolo).toUpperCase().indexOf(q) !== -1) && (st.ver === 'todos' || f.veredicto === st.ver) && (st.tf === 'todas' || f.temporalidad === st.tf);
+    return (window.MTB_OPORT === null || mtbOp(f) === 0) && (!q || String(f.simbolo).toUpperCase().indexOf(q) !== -1) && (st.ver === 'todos' || f.veredicto === st.ver) && (st.tf === 'todas' || f.temporalidad === st.tf);
   }).sort(function(a, b){ var dop = mtbOp(a) - mtbOp(b); if (dop) return dop; var o = { 'RECOMENDABLE': 0, 'NO RECOMENDABLE': 1, 'INSUFICIENTE': 2, 'NO VALIDA': 3 }; var d = (o[a.veredicto] || 0) - (o[b.veredicto] || 0); if (d) return d; return a.veredicto === 'RECOMENDABLE' ? (b.expectativa_r || 0) - (a.expectativa_r || 0) : (b.n_setups || 0) - (a.n_setups || 0); });
   var pct = function(x){ return x == null ? '—' : Math.round(x * 100) + '%'; };
   var r2 = function(x){ return x == null ? '—' : (x > 0 ? '+' : '') + Number(x).toFixed(2) + 'R'; };
@@ -754,10 +754,11 @@ function renderResumen(data){
     '<span class="text-xs text-slate-400 font-mono pr-2"><span class="mtb-dot mtb-dot-ok"></span>VPS Conectado</span>' +
   '</div>';
 
+  html += mtbSetupsAhora();
   if (modo === 'general') {
     // 1. VISTA GENERAL: resultados reales del backtest
-    var bt = mtbResumenBacktest();
-    html += bt.kpis;
+    // solo oportunidades: el historial del backtest ya no se presenta (la seccion de setups va arriba, en todas las vistas)
+    var bt = { detalle: '' };
 
     // Fila 2: Accesos Directos (3 Cards)
     html += '<div class="mb-6">' +
@@ -796,7 +797,7 @@ function renderResumen(data){
     var rawList = (data && data.tarjetas && data.tarjetas.length) ? data.tarjetas : (window.MTB_CATALOGO ? window.MTB_CATALOGO.activos_todos : []);
     
     var catFiltro = mtbResumenState.categoriaTarjetas || 'TODOS';
-    var list = rawList.slice().sort(function(a, b){ return mtbOp(a, true) - mtbOp(b, true); });
+    var list = rawList.filter(function(a){ return window.MTB_OPORT === null || mtbOp(a, true) === 0; });
     if (catFiltro !== 'TODOS') {
       list = list.filter(function(a){ return String(a.grupo||'').toUpperCase() === catFiltro; });
     }
@@ -896,8 +897,7 @@ function mtbSetupsAhora(){
   var fila = function(s){ var compra = s.direccion === 'compra'; return '<tr><td class="py-2 pr-2 font-bold text-slate-800">' + esc(s.simbolo) + '</td><td class="py-2 px-2">' + esc(s.temporalidad) + '</td><td class="py-2 px-2 font-bold ' + (compra ? 'text-emerald-600' : 'text-rose-600') + '">' + esc(s.direccion) + '</td><td class="py-2 px-2 text-right font-mono">' + s.entrada + '</td><td class="py-2 px-2 text-right font-mono">' + s.stop + '</td><td class="py-2 px-2 text-right font-mono">' + (s.tp == null ? '-' : s.tp) + '</td><td class="py-2 pl-2 text-right font-mono">' + (s.distancia_pct == null ? '-' : s.distancia_pct + '%') + '</td></tr>'; };
   var tabla = a.setups.length ? '<div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-600"><thead class="text-[11px] uppercase text-slate-400 border-b border-slate-200"><tr><th class="py-2 pr-2">Activo</th><th class="py-2 px-2">Temporalidad</th><th class="py-2 px-2">Dirección</th><th class="py-2 px-2 text-right">Entrada</th><th class="py-2 px-2 text-right">Stop</th><th class="py-2 px-2 text-right">Objetivo</th><th class="py-2 pl-2 text-right">Distancia al precio</th></tr></thead><tbody class="divide-y divide-slate-100">' + a.setups.map(fila).join('') + '</tbody></table></div>' : '<p class="text-sm text-slate-500">No hay setups de Diario o Swing con entrada vigente en este momento.</p>';
   var vm = a.vela_medianoche && a.vela_medianoche.length ? '<p class="text-xs text-slate-600"><strong>Vela de Medianoche, candidatos de hoy:</strong> ' + a.vela_medianoche.map(function(c){ return esc(c.simbolo) + ' (nivel ' + c.nivel_pdh + ')'; }).join(', ') + '</p>' : '';
-  var sw = a.swing_express && a.swing_express.length ? '<p class="text-xs text-slate-600"><strong>Tendencia de compra en Swing (aún sin entrada definida):</strong> ' + a.swing_express.map(function(x){ return esc(x.simbolo); }).join(', ') + '</p>' : '';
-  return caja(tabla + vm + sw + '<p class="text-[11px] text-slate-400">' + esc(a.aviso) + '</p>');
+  return caja(tabla + vm +'<p class="text-[11px] text-slate-400">' + esc(a.aviso) + '</p>');
 }
 function mtbResumenBacktest(){
   var filas = mtbResumenState.backtest;
@@ -1119,7 +1119,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
       const gana=!prev||(fila.viable&&(!prev.viable||fila.expectativa_r>prev.expectativa_r))||(!fila.viable&&!prev.viable&&fila.n_setups>prev.n_setups);
       if(gana)mejor.set(a.symbol,fila);
     }
-    return [...mejor.values()].sort((a,b)=>mtbOp(a,true)-mtbOp(b,true));
+    return [...mejor.values()].filter(a=>window.MTB_OPORT===null||mtbOp(a,true)===0);
   }
   async function request(url,options={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),18000);try{const response=await fetch(url,{...options,signal:controller.signal});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(data?.error)throw new Error(data.error);return data;}finally{clearTimeout(timeout);}}
   async function loadMarket(force=false){
