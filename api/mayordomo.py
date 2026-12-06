@@ -5,6 +5,7 @@ El texto del alumno va solo en turnos `user`; `system` = REGLAS_FIJAS + preferen
 `alumno` sale de la sesion, nunca de lo que diga el modelo.
 """
 import json
+import logging
 import os
 import threading
 import time
@@ -13,6 +14,7 @@ MAX_MENSAJE = 1000
 MAX_HISTORIAL = 10
 MAX_VUELTAS = 4
 MAX_TOKENS = 1500
+MAX_TOTAL = 8000          # tope de caracteres de todo el historial (se descartan los turnos mas viejos)
 MAX_TURNO = 4000          # tope por turno del historial que manda el navegador
 ESPERA_S = 3              # minimo entre mensajes de un alumno
 POR_HORA = 30
@@ -20,6 +22,7 @@ BETA_FALLBACK = "server-side-fallback-2026-07-01"
 TXT_REHUSO = "No puedo ayudarte con eso."
 MODELO_DEF = "claude-sonnet-5-5"
 
+_log = logging.getLogger("mtb.mayordomo")  # solo alumno, ref y clase de la excepcion: nunca texto, herramientas ni claves
 _rate: dict[int, list[float]] = {}
 _rate_lock = threading.Lock()
 
@@ -52,7 +55,7 @@ def avisos_por_transicion(antes: dict, despues: dict) -> list[str]:
     ev = []
     if antes["gratis"] > 6 >= despues["gratis"] > 0:
         ev.append("poco_gratis")
-    if antes["gratis"] > 0 and despues["gratis"] == 0:
+    if antes["gratis"] > 0 and despues["gratis"] == 0 and despues["comprado"] > 0:  # sin comprados es solo "sin_saldo"
         ev.append("uso_comprados")
     if antes["total"] > 10 >= despues["total"] > 0:
         ev.append("saldo_bajo")
@@ -68,6 +71,8 @@ def _limpiar_historial(historial) -> list[dict]:
            if isinstance(m, dict) and m.get("role") in ("user", "assistant")
            and isinstance(m.get("content"), str) and m["content"].strip()]
     out = out[-MAX_HISTORIAL:]
+    while out and sum(len(m["content"]) for m in out) > MAX_TOTAL:
+        out.pop(0)
     while out and out[0]["role"] != "user":
         out.pop(0)
     return out
@@ -123,39 +128,47 @@ def responder(alumno: dict, mensaje: str, historial: list, cliente=None, libro=N
         sistema = prompt_sistema(libro.perfil(aid))
         cliente = cliente or _cliente_real()
         antes = libro.estado(aid)
-    except Exception:
+    except Exception as e:
+        _log.error("mayordomo: fallo antes de cobrar alumno=%s tipo=%s", aid, type(e).__name__)
         return 502, {"error": "no_disponible"}
     ref = libro.debitar(aid)
     if ref is None:
         return 402, {"error": "sin_saldo"}
-    msgs = _limpiar_historial(historial) + [{"role": "user", "content": mensaje}]
-    try:
+    devuelto = False
+    try:  # desde aqui, todo fallo devuelve el mensaje: nunca se queda un cobro sin respuesta
+        msgs = _limpiar_historial(historial) + [{"role": "user", "content": mensaje}]
         texto = _conversar(cliente, sistema, msgs, alumno, herramientas)
-    except Exception:  # fallo del modelo o de las herramientas: se devuelve el mensaje
-        _devolver(libro, aid, ref)
+        if texto is None:  # refusal
+            texto = TXT_REHUSO
+            _log.info("mayordomo: refusal alumno=%s ref=%s", aid, ref)
+            devuelto = _devolver(libro, aid, ref)
+        try:
+            despues = libro.estado(aid)
+        except Exception:
+            despues = antes  # ponytail: saldo desactualizado si la lectura falla; el cobro ya es correcto
+        saldo = {k: despues[k] for k in ("gratis", "comprado", "total")}
+    except Exception as e:
+        _log.error("mayordomo: fallo tras cobrar alumno=%s ref=%s tipo=%s", aid, ref, type(e).__name__)
+        if not devuelto:
+            _devolver(libro, aid, ref)
         return 502, {"error": "no_disponible"}
-    if texto is None:  # refusal
-        _devolver(libro, aid, ref)
-        texto = TXT_REHUSO
-    try:
-        despues = libro.estado(aid)
-    except Exception:
-        despues = antes  # ponytail: saldo desactualizado si la lectura falla; el cobro ya es correcto
     if avisador is not None and texto != TXT_REHUSO:
         try:
             ev = avisos_por_transicion(antes, despues)
             if ev:
                 avisador(alumno, ev)
-        except Exception:
-            pass
-    return 200, {"respuesta": texto, "saldo": {k: despues[k] for k in ("gratis", "comprado", "total")}}
+        except Exception as e:
+            _log.warning("mayordomo: avisador fallo alumno=%s tipo=%s", aid, type(e).__name__)
+    return 200, {"respuesta": texto, "saldo": saldo}
 
 
-def _devolver(libro, aid: int, ref: str) -> None:
+def _devolver(libro, aid: int, ref: str) -> bool:
     try:
         libro.devolver_uso(aid, ref)
-    except Exception:
-        pass  # ponytail: si falla la devolucion queda sin reintentar; el ref permite repararla a mano
+        return True
+    except Exception as e:  # el log lleva alumno y ref para reparar a mano el credito perdido
+        _log.error("mayordomo: NO se pudo devolver el uso alumno=%s ref=%s tipo=%s", aid, ref, type(e).__name__)
+        return False
 
 
 def procesar_chat(datos: dict, headers: dict, sesion=None, **kw) -> tuple[int, dict]:
@@ -292,7 +305,8 @@ def demo() -> None:
     assert avisos_por_transicion({"gratis": 1, "comprado": 40, "total": 41}, {"gratis": 0, "comprado": 40, "total": 40}) == ["uso_comprados"]
     assert avisos_por_transicion({"gratis": 0, "comprado": 11, "total": 11}, {"gratis": 0, "comprado": 10, "total": 10}) == ["saldo_bajo"]
     assert avisos_por_transicion({"gratis": 0, "comprado": 1, "total": 1}, {"gratis": 0, "comprado": 0, "total": 0}) == ["saldo_bajo", "sin_saldo"] or \
-        avisos_por_transicion({"gratis": 0, "comprado": 1, "total": 1}, {"gratis": 0, "comprado": 0, "total": 0}) == ["sin_saldo"]
+        avisos_por_transicion({"gratis": 0, "comprado": 1, "total": 1}, {"gratis": 0, "comprado": 0, "total": 0}) == ["sin_saldo"]  # sin comprados: nada de "uso_comprados"
+    assert avisos_por_transicion({"gratis": 1, "comprado": 0, "total": 1}, {"gratis": 0, "comprado": 0, "total": 0}) == ["sin_saldo"]
     assert avisos_por_transicion({"gratis": 3, "comprado": 0, "total": 3}, {"gratis": 2, "comprado": 0, "total": 2}) == []
 
     # avisador: recibe eventos; si falla no afecta la respuesta ni el cobro
@@ -329,6 +343,23 @@ def demo() -> None:
     lim = _limpiar_historial(sucio)
     assert len(lim) <= MAX_HISTORIAL and all(m["role"] in ("user", "assistant") and isinstance(m["content"], str) for m in lim)
     assert lim[0]["role"] == "user" and _limpiar_historial("no lista") == []
+    largo = [{"role": "user" if i % 2 == 0 else "assistant", "content": "z" * 3000} for i in range(10)]
+    assert 0 < sum(len(m["content"]) for m in _limpiar_historial(largo)) <= MAX_TOTAL
+
+    # fallos tras cobrar: saldo mal formado -> 502 y devolucion; devolucion que falla se registra con alumno y ref
+    import logging
+    class _Cap(logging.Handler):
+        def __init__(self): super().__init__(); self.r = []
+        def emit(self, rec): self.r.append(rec.getMessage())
+    cap = _Cap(); _log.addHandler(cap)
+    l = _Libro(gratis=5); l.estado = lambda aid: {"gratis": 4}  # sin 'comprado'/'total'
+    st, _ = responder({"id": 50}, "hola", [], cliente=_Cliente(_texto("a")), libro=l, ahora=reloj)
+    assert st == 502 and l.s["gratis"] == 5 and len(l.devueltos) == 1
+    l = _Libro(gratis=5); l.devolver_uso = lambda aid, ref: (_ for _ in ()).throw(RuntimeError("db"))
+    st, _ = responder({"id": 51}, "hola", [], cliente=_Cliente(ValueError("clave-secreta-xyz")), libro=l, ahora=reloj)
+    _log.removeHandler(cap)
+    assert st == 502 and any("alumno=51" in m and "ref=gratis:1" in m and "RuntimeError" in m for m in cap.r)
+    assert any("ValueError" in m for m in cap.r) and not any("secreta" in m or "hola" in m for m in cap.r)
 
     # procesar_chat: 401 sin sesion; lee mensaje/historial defensivamente
     assert procesar_chat({"mensaje": "hola"}, {}, sesion=lambda h: None)[0] == 401
