@@ -37,7 +37,15 @@ PCT_CIERRE_FORZADO = 0.03  # NOMBRE HISTORICO: en realidad es el TOPE de riesgo 
 # bajo $300 el tope sube al techo absoluto; el alumno lo ajusta con su riesgo (InpRiskPercent) o con `riesgo_max_pct` (tope exacto).
 CAPITAL_MIN_OPERAR = 50.0
 CAPITAL_RECOMENDADO = 300.0
-PCT_ABS_MAX = 0.10  # techo absoluto por operacion (10 %): con dos perdidas seguidas ya se acerca al freno por drawdown (15 %)
+PCT_ABS_MAX = 0.10  # techo absoluto por operacion (10 %) con capital < CAPITAL_RECOMENDADO
+# Decision de Ricardo (6 dic 2026): con capital >= CAPITAL_RECOMENDADO ($300) NO hay tope de riesgo por operacion (ni stop loss: ver el robot v1.28).
+# Los frenos de la CUENTA siguen (master/riesgo.py: perdida del dia, caida desde el pico, posiciones, racha).
+PCT_SIN_TOPE = 1.0
+
+
+def techo_pct(capital: float | None) -> float:
+    """Riesgo maximo por operacion que se acepta: sin tope (100 %) con capital >= $300; 10 % por debajo."""
+    return PCT_SIN_TOPE if capital is not None and capital >= CAPITAL_RECOMENDADO else PCT_ABS_MAX
 
 
 def tope_riesgo(temporalidad: str, capital: float | None = None, pct: float | None = None, riesgo_max: float | None = None) -> float:
@@ -45,6 +53,8 @@ def tope_riesgo(temporalidad: str, capital: float | None = None, pct: float | No
 
     riesgo_max: tope exacto que fijó el alumno (manda, dentro de 0..PCT_ABS_MAX). Si no, el de la regla (2 % con SL, 3 % swing),
     que sube al techo con capital < CAPITAL_RECOMENDADO y a lo que el alumno pidió como riesgo (`pct`) si es mayor."""
+    if capital is not None and capital >= CAPITAL_RECOMENDADO:
+        return PCT_SIN_TOPE  # >= $300: sin tope de riesgo (decision 6 dic 2026)
     if riesgo_max is not None:
         return min(max(riesgo_max, 0.0), PCT_ABS_MAX)
     tope = PCT_CIERRE_FORZADO if es_swing(temporalidad) else PCT_MAX_SL
@@ -120,8 +130,8 @@ def calcular_lotes(simbolo: str, capital: float, temporalidad: str, precio_entra
 
     if es_swing(temporalidad):
         pct = PCT_RIESGO_SWING if pct_riesgo is None else pct_riesgo
-        if pct > PCT_ABS_MAX:
-            raise ValueError(f"El riesgo máximo por operación es {PCT_ABS_MAX:.0%}, se pidió {pct:.1%}")
+        if pct > techo_pct(capital):
+            raise ValueError(f"El riesgo máximo por operación es {techo_pct(capital):.0%}, se pidió {pct:.1%}")
         # ponytail: margen calculado como BUY; en XM el margen de SELL es el mismo
         costo = mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, simbolo, 1.0, precio_entrada)
         if not costo or costo <= 0:
@@ -129,7 +139,7 @@ def calcular_lotes(simbolo: str, capital: float, temporalidad: str, precio_entra
     else:
         if sl_precio is None:
             raise ValueError("sl_precio requerido para scalping/intraday")
-        pct = min(PCT_RIESGO_DEFAULT if pct_riesgo is None else pct_riesgo, PCT_ABS_MAX)
+        pct = min(PCT_RIESGO_DEFAULT if pct_riesgo is None else pct_riesgo, techo_pct(capital))
         costo = perdida_por_lote(precio_entrada, sl_precio, info.trade_tick_size, info.trade_tick_value)
 
     return dimensionar(capital, pct, costo, info.volume_min, info.volume_max, info.volume_step,
@@ -192,9 +202,11 @@ def demo() -> None:
     costo30 = perdida_por_lote(1.1050, 1.1020, 0.00001, 1.0)
     r = dimensionar(50, 0.02, costo30, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 50, 0.02))
     assert r.viable and r.lotes == 0.01 and abs(r.riesgo_efectivo - 0.06) < 1e-9, r
-    # con $300 o mas el tope vuelve a ser el de la regla (2 %): un lote minimo que arriesga 3.3 % NO abre
-    assert tope_riesgo("Scalping 15m", 300, 0.02) == 0.02 and tope_riesgo("Swing (M)", 10_000) == 0.03
-    assert not dimensionar(300, 0.02, 1000.0, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 300, 0.02)).viable
+    # con $300 o mas NO hay tope de riesgo (decision 6 dic 2026): un lote minimo que arriesga 3.3 % SI abre
+    assert tope_riesgo("Scalping 15m", 300, 0.02) == PCT_SIN_TOPE and tope_riesgo("Swing (M)", 10_000) == PCT_SIN_TOPE
+    assert tope_riesgo("Swing (M)") == 0.03 and tope_riesgo("Scalping 15m") == 0.02  # sin capital conocido rige la regla anterior
+    assert dimensionar(300, 0.02, 1000.0, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 300, 0.02)).viable
+    assert techo_pct(299.99) == PCT_ABS_MAX and techo_pct(300) == PCT_SIN_TOPE and techo_pct(None) == PCT_ABS_MAX
     # el techo absoluto manda: con $50 y SL de $1,000/lote el minimo arriesgaria 20 % -> no abre y dice que hacen falta $100 (10 %)
     r = dimensionar(50, 0.02, 1000.0, mn, mx, st, pct_tope=tope_riesgo("Scalping 15m", 50, 0.02))
     assert not r.viable and "100.00" in r.motivo, r
@@ -207,7 +219,8 @@ def demo() -> None:
     # el alumno pide 5 % de riesgo con capital grande: lo respeta (2 % era el tope fijo antes), nunca mas del techo
     r = dimensionar(10_000, 0.05, 500.0, mn, mx, st, pct_tope=tope_riesgo("Intraday 1H", 10_000, 0.05))
     assert r.lotes == 1.0 and abs(r.riesgo_efectivo - 0.05) < 1e-9, r
-    assert tope_riesgo("Intraday 1H", 10_000, 0.9) == PCT_ABS_MAX
+    assert tope_riesgo("Intraday 1H", 10_000, 0.9) == PCT_SIN_TOPE  # con >= $300 el riesgo pedido no se recorta
+    assert tope_riesgo("Intraday 1H", 299, 0.9) == PCT_ABS_MAX       # con < $300 el techo sigue en 10 %
     # un tope menor al riesgo pedido recorta el riesgo pedido: nunca se arriesga mas que el tope del alumno
     r = dimensionar(10_000, 0.02, 500.0, mn, mx, st, pct_tope=0.01)
     assert r.lotes == 0.2 and abs(r.riesgo_efectivo - 0.01) < 1e-9, r

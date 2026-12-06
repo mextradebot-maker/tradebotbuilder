@@ -103,7 +103,7 @@
 //| ordenes pendientes y no opera hasta que el servidor lo reautorice.|
 //+------------------------------------------------------------------+
 #property copyright "MexTradeBot"
-#property version   "1.27"
+#property version   "1.28"
 #property strict
 
 #define MTB_ROBOT_ID "seguidor-smc"   // id del robot en la licencia -- fijo, no editable por el cliente
@@ -228,6 +228,15 @@ bool EsSwingSM()
    return TimeframeEsperado(InpTemporalidad, tf) && (tf == PERIOD_W1 || tf == PERIOD_MN1);
 }
 
+// v1.28 (decision de Ricardo 6 dic 2026): con un monto a operar de CAPITAL_SIN_STOP o mas (USD), NINGUNA estrategia lleva stop loss,
+// ni stop de emergencia, ni cierre forzado -3 %, ni breakeven/trailing (que mueven el stop): solo el take profit y el cierre que
+// ordene el Master. Por debajo de ese monto todo sigue como antes. Swing (S)/(M) ya era asi sin importar el monto.
+#define CAPITAL_SIN_STOP 300.0
+bool SinStop()
+{
+   return EsSwingSM() || CapitalEfectivo() >= CAPITAL_SIN_STOP;
+}
+
 // "Diario" es exclusiva de Vela de Medianoche (ver TimeframeEsperado); las demas estrategias nunca la usan
 bool EsVelaMedianoche()
 {
@@ -286,7 +295,7 @@ void OnTick()
    if(!AutorizarOrden(direccion, entrada, stop, lotes)) return;
 
    // Swing (S)/(M): sin SL en la orden -- la salida la gestionan las reglas de swing
-   double sl_orden = EsSwingSM() ? 0.0 : stop;
+   double sl_orden = SinStop() ? 0.0 : stop;
    if(ColocarOrdenPendiente(tipo, entrada, sl_orden, tp, lotes))
       g_ultima_entrada_operada = entrada_motor;
 }
@@ -575,7 +584,7 @@ void MasterPulso()
          return;
       }
       double tp_m = (tp > 0) ? tp : (largo ? px + InpTakeProfitR * riesgo_real : px - InpTakeProfitR * riesgo_real);
-      double sl_m = EsSwingSM() ? 0.0 : stop;
+      double sl_m = SinStop() ? 0.0 : stop;
       if(ColocarOrdenMercadoConStop(largo ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, lotes_m, sl_m, tp_m))
       {
          g_ultima_entrada_operada = entrada_motor;
@@ -591,7 +600,7 @@ void MasterPulso()
    double tp_final = es_vela_medianoche ? 0.0
                    : (tp_ok ? tp : ((direccion == "long") ? entrada + InpTakeProfitR * riesgo : entrada - InpTakeProfitR * riesgo));
    ENUM_ORDER_TYPE tipo = es_vela_medianoche ? ORDER_TYPE_BUY_STOP : ((direccion == "long") ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT);
-   double sl_orden = EsSwingSM() ? 0.0 : stop; // Swing (S)/(M): sin SL en la orden; vela_medianoche SI lleva su stop real
+   double sl_orden = SinStop() ? 0.0 : stop; // sin SL en Swing (S)/(M) y con monto >= CAPITAL_SIN_STOP; vela_medianoche lleva su stop de emergencia solo por debajo de ese monto
    datetime vencimiento = es_vela_medianoche ? VencimientoVelaMedianoche() : 0;
 
    if(ColocarOrdenPendiente(tipo, entrada, sl_orden, tp_final, lotes, vencimiento))
@@ -1056,6 +1065,7 @@ void CancelarOrdenesPendientes(bool solo_vencidas)
 //+------------------------------------------------------------------+
 void CerrarPorPerdidaMaxima()
 {
+   if(CapitalEfectivo() >= CAPITAL_SIN_STOP) return; // v1.28: sin cierre forzado con monto >= CAPITAL_SIN_STOP (ni siquiera Swing Express)
    // ponytail: capital = balance actual; con una posicion por EA es el balance al abrir,
    // salvo que otro EA de la misma cuenta cierre operaciones en medio.
    double limite = -CapitalEfectivo() * InpPerdidaMaxPct / 100.0;
@@ -1094,7 +1104,7 @@ void CerrarPorPerdidaMaxima()
 //+------------------------------------------------------------------+
 void MoverBreakeven()
 {
-   if(EsSwingSM()) return; // v1.22: Swing (S)/(M) NUNCA llevan SL -- ni al abrir ni despues; solo TP, salida por estructura y cierre forzado
+   if(SinStop()) return; // v1.22: Swing (S)/(M) NUNCA llevan SL; v1.28: tampoco ninguna estrategia con monto >= CAPITAL_SIN_STOP (breakeven/trailing moverian un SL que no existe)
    if(EsVelaMedianoche()) return; // Vela de Medianoche: sin breakeven ni trailing -- stop de emergencia fijo y cierre a las 7h
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {

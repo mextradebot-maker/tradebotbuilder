@@ -291,8 +291,8 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
         repo.guardar_cuenta(cuenta, pico, c.get("halt"))
         return {"orden": _publica(orden, temporalidad), "cierre": None, "estado": "reentrega", "motivos": []}
 
-    from conectividad.riesgo import PCT_ABS_MAX
-    base = min(float(est.get("riesgo_pct") or PCT_MAX), PCT_ABS_MAX * 100)  # el alumno elige su riesgo; el techo absoluto es el de la regla
+    from conectividad.riesgo import techo_pct
+    base = min(float(est.get("riesgo_pct") or PCT_MAX), techo_pct(float(est["balance"])) * 100)  # el alumno elige su riesgo; sin techo con >= $300
     es_swing_express = orden.get("estrategia") == "swing_express"
     riesgo_pct_compuerta = 0.0 if es_swing_express else base
     # con poco capital el lote minimo arriesga mas que el 2 % nominal: el limite de riesgo abierto se escala (2 posiciones al tope)

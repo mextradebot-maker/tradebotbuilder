@@ -25,7 +25,7 @@ Todo falla cerrado: sin BD, sin MTB_ADMIN_KEY o con datos incompletos → no se 
 import hmac
 import os
 
-from conectividad.riesgo import PCT_ABS_MAX, dimensionar, tope_riesgo
+from conectividad.riesgo import dimensionar, techo_pct, tope_riesgo
 
 _CAMPOS_LOTES = ("balance", "riesgo_pct", "entrada", "stop", "tick_size", "tick_value", "vol_min", "vol_max", "vol_step")
 
@@ -91,7 +91,7 @@ def procesar_auth(datos: dict, headers: dict) -> tuple[int, dict]:
             if d["tick_size"] <= 0:
                 raise ValueError("tick_size inválido")
             costo = abs(d["entrada"] - d["stop"]) / d["tick_size"] * d["tick_value"]
-            pct = min(d["riesgo_pct"] / 100.0, PCT_ABS_MAX)  # el alumno elige su riesgo (hasta el techo absoluto)
+            pct = min(d["riesgo_pct"] / 100.0, techo_pct(d["balance"]))  # el alumno elige su riesgo (sin techo con >= $300; 10 % por debajo)
             rm = datos.get("riesgo_max_pct")
             # sin temporalidad en el payload: tope de la regla con SL (2 %); sube con capital < $300 o con el riesgo que pidio el alumno
             tope = tope_riesgo("Scalping 15m", d["balance"], pct, None if rm in (None, "") else float(rm) / 100.0)
@@ -361,11 +361,11 @@ def demo() -> None:
         st, body = procesar_auth(con_lotes, {"Authorization": "Bearer MTB-BUENO"})
         assert st == 200 and body["lotes"] == 0.10 and body["viable"], body
 
-        # el alumno elige su riesgo (antes se recortaba al 2 %): $10,000 × 5% / $1,000 = 0.50; por encima del techo (10 %) se recorta: 20% → 1.00
+        # el alumno elige su riesgo (antes se recortaba al 2 %): $10,000 × 5% / $1,000 = 0.50; con >= $300 ya no hay techo: 20% → 2.00
         st, body = procesar_auth({**con_lotes, "riesgo_pct": 5.0}, {"Authorization": "Bearer MTB-BUENO"})
         assert st == 200 and body["lotes"] == 0.50, body
         st, body = procesar_auth({**con_lotes, "riesgo_pct": 20.0}, {"Authorization": "Bearer MTB-BUENO"})
-        assert st == 200 and body["lotes"] == 1.00, body
+        assert st == 200 and body["lotes"] == 2.00, body
 
         # $50 con oro (SL $10 = $1,000 por lote): el lote minimo arriesgaria 20 % > techo 10 % -> no viable, pide $100
         st, body = procesar_auth({**con_lotes, "balance": 50}, {"Authorization": "Bearer MTB-BUENO"})
