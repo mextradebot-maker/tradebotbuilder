@@ -22,7 +22,8 @@ _log = logging.getLogger("mtb.mayordomo")
 #      guion y guion bajo: por eso NO se usan ":" como pedia el plan; ver REF_FORMATO), notification_url (https, <=248),
 #      back_urls (https obligatorio), auto_return "approved", payer.email; la respuesta trae init_point.
 #  - GET /v1/payments/{id}: status, status_detail, transaction_amount, transaction_amount_refunded, currency_id, external_reference.
-#  - GET /v1/payments/search: sort=date_created, criteria=desc, range=date_created, begin_date/end_date (relativos "NOW-2DAYS"),
+#  - GET /v1/payments/search: sort=date_created, criteria=desc, range=date_last_updated (valores validos de range: date_created, date_last_updated, date_approved, money_release_date),
+#      begin_date/end_date (relativos "NOW-2DAYS"),
 #      external_reference (coincidencia exacta; NO hay busqueda por prefijo: se filtra "mtb" del lado del servidor), limit/offset
 #      (offset max 10000), respuesta {"paging": {"total", "limit", "offset"}, "results": [...]}.
 MP_API = "https://api.mercadopago.com"
@@ -32,8 +33,8 @@ RUTA_BUSQUEDA = "/v1/payments/search"
 TIMEOUT = 10
 MONEDA = "MXN"
 REF_FORMATO = "mtb_{alumno_id}_{paquete}"  # el plan decia "mtb:{alumno_id}:{paquete}"; Mercado Pago no admite ":" en external_reference
-_REF = re.compile(r"mtb(?::(\d+):|_(\d+)_)([A-Za-z0-9_]+)")  # se aceptan ambas formas al LEER; solo se emite REF_FORMATO
-_ID_PAGO = re.compile(r"\d{1,20}")
+_REF = re.compile(r"mtb(?::([0-9]+):|_([0-9]+)_)([A-Za-z0-9_]+)", re.ASCII)  # se aceptan ambas formas al LEER; solo se emite REF_FORMATO
+_ID_PAGO = re.compile(r"[0-9]{1,20}", re.ASCII)
 _INT4 = 2**31 - 1
 _PAGINA = 50
 VENTANA = "NOW-2DAYS"
@@ -72,6 +73,13 @@ def _ignorar(ref="") -> dict:
     return {"accion": "ignorar", "alumno_id": None, "paquete": None, "mensajes": 0, "ref": ref}
 
 
+def _descartado(ref: str, status, motivo: str) -> dict:
+    """Referencia `mtb` valida pero pago aprobado/reembolsado que no se procesa: aviso para revision manual (sin datos del pagador)."""
+    if status in ("approved", "refunded", "charged_back"):
+        _log.warning("mayordomo: pago %s con referencia mtb ignorado motivo=%s", ref, motivo)
+    return _ignorar(ref)
+
+
 def interpretar_pago(pago: dict, paquetes: dict) -> dict:
     """Pago de Mercado Pago -> acreditar | revertir | ignorar. Puro y estricto: ante la duda, ignorar."""
     if not isinstance(pago, dict):
@@ -86,12 +94,14 @@ def interpretar_pago(pago: dict, paquetes: dict) -> dict:
         return _ignorar(ref)
     alumno_id, paquete = int(m.group(1) or m.group(2)), m.group(3)
     paq = paquetes.get(paquete)
-    if paq is None or not 0 < alumno_id <= _INT4 or pago.get("currency_id") != MONEDA:
-        return _ignorar(ref)
+    status = pago.get("status")
+    if paq is None or not 0 < alumno_id <= _INT4:
+        return _descartado(ref, status, "paquete_desconocido")
+    if pago.get("currency_id") != MONEDA:
+        return _descartado(ref, status, "moneda")
     monto, precio = _dec(pago.get("transaction_amount")), _dec(paq["mxn"])
     if monto is None or monto <= 0 or monto < precio:  # nunca se acredita (ni se revierte) lo que no pago el precio
-        return _ignorar(ref)
-    status = pago.get("status")
+        return _descartado(ref, status, "monto_menor")
     if status == "approved":
         reembolsado = _dec(pago.get("transaction_amount_refunded")) or Decimal(0)
         if reembolsado >= monto:
@@ -202,7 +212,7 @@ def procesar_webhook(payload: dict, headers: dict, query: dict, http=None, libro
             raise RuntimeError("mp_id_distinto")
         return 200, {"ok": True, "accion": _aplicar(pago, paq, libro, avisador)}
     except Exception as ex:  # nunca 200 si no se pudo acreditar: Mercado Pago reintenta
-        _log.error("mayordomo: webhook de pago %s fallo tipo=%s %s", pid, type(ex).__name__, ex if isinstance(ex, RuntimeError) else "")
+        _log.error("mayordomo: webhook de pago %s fallo tipo=%s", pid, type(ex).__name__)
         return 502, {"error": "no_disponible"}
 
 
@@ -282,7 +292,7 @@ def conciliar(http=None, libro=None, avisador=None) -> int:
     n, offset = 0, 0
     while offset <= 10_000:
         pagina = _llamar(http, "get", RUTA_BUSQUEDA, params={
-            "sort": "date_created", "criteria": "desc", "range": "date_created", "begin_date": VENTANA, "end_date": "NOW",
+            "sort": "date_last_updated", "criteria": "desc", "range": "date_last_updated", "begin_date": VENTANA, "end_date": "NOW",
             "limit": _PAGINA, "offset": offset})
         resultados = pagina.get("results") or []
         for pago in resultados:
@@ -319,7 +329,8 @@ class _Http:
             return _R(self.falla, {})
         if url.endswith("/v1/payments/search"):
             lista = [p for p in self.pagos.values()
-                     if "external_reference" not in params or p.get("external_reference") == params["external_reference"]]
+                     if ("external_reference" not in params or p.get("external_reference") == params["external_reference"])
+                     and ("_edad" not in p or p["_edad"][params["range"]] <= 2)]  # _edad: dias desde cada fecha; ventana NOW-2DAYS
             o, l = params.get("offset", 0), params.get("limit", 30)
             return _R(200, {"paging": {"total": len(lista), "limit": l, "offset": o}, "results": lista[o:o + l]})
         pid = url.rsplit("/", 1)[1]
@@ -390,6 +401,8 @@ def demo() -> None:
              dict(status="pending"), dict(status="in_process"), dict(status="rejected"), dict(status="cancelled"),
              dict(status="authorized"), dict(status="in_mediation"), dict(status=None), dict(status="APPROVED"),
              dict(id=None), dict(id="abc"), dict(id="9 1"), dict(id=True)]
+    malos += [dict(external_reference="mtb_\u0661_p10"), dict(external_reference="mtb:\u0661:p10"), dict(external_reference="mtb_1_p10_x"),
+              dict(id="\u0669\u0660\u0660\u0661")]  # digitos arabes y paquete no configurado (p10_x)
     for m in malos:
         assert interpretar_pago(pago(**m), PAQ)["accion"] == "ignorar", m
     assert interpretar_pago("no es dict", PAQ)["accion"] == "ignorar" and interpretar_pago(pago(), {})["accion"] == "ignorar"
@@ -402,6 +415,29 @@ def demo() -> None:
     assert interpretar_pago(pago(status="refunded", transaction_amount=1), PAQ)["accion"] == "ignorar"  # nunca pago el precio
     assert interpretar_pago(pago(status="refunded", currency_id="USD"), PAQ)["accion"] == "ignorar"
     assert interpretar_pago(pago(status="refunded", external_reference="hotmart-1"), PAQ)["accion"] == "ignorar"
+
+    # aviso (WARNING) para pagos aprobados con referencia mtb que se descartan; sin datos del pagador
+    import logging as _lg
+    capt = []
+
+    class _H(_lg.Handler):
+        def emit(self, rec):
+            capt.append(rec)
+
+    h = _H()
+    _log.addHandler(h)
+    try:
+        for kw, motivo in ((dict(transaction_amount=1), "monto_menor"), (dict(currency_id="USD"), "moneda"),
+                           (dict(external_reference="mtb:482:p99"), "paquete_desconocido")):
+            capt.clear()
+            assert interpretar_pago(pago(**kw), PAQ)["accion"] == "ignorar"
+            assert len(capt) == 1 and capt[0].levelno == _lg.WARNING and motivo in capt[0].getMessage(), (kw, capt)
+        capt.clear()
+        interpretar_pago(pago(status="pending", transaction_amount=1), PAQ)
+        interpretar_pago(pago(external_reference="hotmart-1"), PAQ)
+        assert capt == []
+    finally:
+        _log.removeHandler(h)
 
     # ---- paquetes() ----
     previos = {k: os.environ.get(k) for k in ("MTB_MAYORDOMO_PAQUETES", "MTB_MP_ACCESS_TOKEN", "MTB_MP_WEBHOOK_SECRET",
@@ -477,7 +513,8 @@ def demo() -> None:
         http.pagos["9002"]["status"] = "refunded"  # reembolso posterior: resta una vez
         assert hook("9002")[1]["accion"] == "revertido" and lib.saldo(482) == 100
         assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 100
-        http.pagos["9002"]["status"] = "approved"  # aviso viejo de "aprobado" tras el reembolso no re-acredita
+        http.pagos["9002"]["status"] = "approved"  # "aprobado" tras el reembolso no re-acredita ni avisa
+        assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 100 and len(avisos) == 2
         http.pagos["9002"]["status"] = "charged_back"
         assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 100
         assert len(avisos) == 2
@@ -594,10 +631,26 @@ def demo() -> None:
             assert conciliar(http=http4, libro=lib4, avisador=lambda a, e: av4.append(e)) == 2
             assert lib4.saldo(482) == 200 and av4 == ["creditos_acreditados"] * 2
             assert len([g for g in http4.gets if g[0].endswith("/search")]) == 3  # 6 pagos / pagina de 2
-            assert all(p["begin_date"] == "NOW-2DAYS" and p["range"] == "date_created" for _, p in http4.gets)
+            assert all(p["begin_date"] == "NOW-2DAYS" and p["range"] == "date_last_updated" for _, p in http4.gets)
             assert conciliar(http=http4, libro=lib4, avisador=lambda a, e: av4.append(e)) == 0 and lib4.saldo(482) == 200
         finally:
             _PAGINA = 50
+        # creados hace 5 dias pero modificados dentro de la ventana: OXXO aprobado hoy y reembolso/contracargo de hoy
+        http5, lib5, av5 = _Http(), _Libro(), []
+        viejo = {"date_created": 5, "date_last_updated": 0}
+        http5.pagos = {"20": pago(id=20, external_reference="mtb_482_p10", _edad=viejo),
+                       "21": pago(id=21, external_reference="mtb_482_p10", status="refunded", _edad=viejo),
+                       "22": pago(id=22, external_reference="mtb_482_p10", status="charged_back", _edad=viejo),
+                       "23": pago(id=23, external_reference="mtb_482_p10", _edad={"date_created": 5, "date_last_updated": 4})}  # sin cambios recientes
+        lib5.alumnos[482] = A
+        for ref in ("21", "22"):
+            assert lib5.acreditar(482, 100, ref)  # se acredito en su dia
+        assert lib5.saldo(482) == 200
+        assert conciliar(http=http5, libro=lib5, avisador=lambda a, e: av5.append(e)) == 1  # solo el 20 es acreditacion nueva
+        assert lib5.saldo(482) == 100 and av5 == ["creditos_acreditados"]  # +100 (20) y -100 -100 (reversas de 21 y 22)
+        assert {k[1:] for k in lib5.libro if k[1] == "reversa"} == {("reversa", "21"), ("reversa", "22")}
+        assert all(p["range"] == "date_last_updated" for _, p in http5.gets)
+        assert conciliar(http=http5, libro=lib5, avisador=lambda a, e: av5.append(e)) == 0 and lib5.saldo(482) == 100  # idempotente
         os.environ.pop("MTB_MP_ACCESS_TOKEN")
         assert conciliar(http=http4, libro=lib4) == 0
         os.environ["MTB_MP_ACCESS_TOKEN"] = "TEST-token"
