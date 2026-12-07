@@ -87,6 +87,11 @@ def procesar(payload: dict, headers: dict, ahora=None, almacen=None, simbolos=No
             al_dia = False
     except Exception as e:
         return 503, {"error": f"base de datos no disponible: {e}"}
+    try:
+        from latido import marcar  # el colector esta vivo: llego una vela valida
+        marcar("colector")
+    except Exception:
+        log.warning("latido del colector no se pudo marcar", exc_info=True)
     return 200, {"ok": True, "guardadas": len(df), "al_dia": al_dia}
 
 
