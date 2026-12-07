@@ -4,7 +4,9 @@ Pruebas: `MTB_SIN_MIGRACIONES=1 uv run python -m persistencia.mayordomo` (import
 DATABASE_URL si no se pone esa variable). Las pruebas con BD solo corren con MTB_SIN_MIGRACIONES=1 y
 MTB_TEST_DATABASE_URL (base desechable; nunca la de produccion).
 
-Reglas: 30 mensajes gratis por alumno (una sola vez, no se renuevan) y bolsas compradas que no vencen.
+Reglas: 30 mensajes gratis (una sola vez, no se renuevan) SOLO para quien compro el programa: el llamador (api.mayordomo /
+api.mayordomo_cuenta) llama a `activar_bienvenida` unicamente con membresia Hotmart validada; aqui no se consulta. Bolsas compradas que no vencen.
+Reembolsos y contracargos no se procesan solos: el dueno ajusta el saldo a mano con `ajuste`.
 Se gasta primero `gratis`, luego `comprado`; con saldo total <= 0 no se gasta nada. Se debita ANTES de responder; si la respuesta falla, el
 llamador usa `devolver_uso`. El saldo es la suma del libro (`mayordomo_creditos`), nunca un contador.
 """
@@ -40,7 +42,7 @@ def saldos(movs: list[tuple[str, int]]) -> dict:
 
 
 def bolsa_a_gastar(s: dict) -> str | None:
-    if s["total"] <= 0:  # saldo total <= 0 (p. ej. gratis 5 y comprado -10 tras un reembolso): no se gasta de ninguna bolsa (spec 5.4.6)
+    if s["total"] <= 0:  # saldo total <= 0 (p. ej. gratis 5 y comprado -10 tras un ajuste del dueno): no se gasta de ninguna bolsa (spec 5.4.6)
         return None
     if s["gratis"] > 0:
         return "gratis"
@@ -86,7 +88,7 @@ def alumno_id_por_correo(correo: str) -> int | None:
 
 
 def activar_bienvenida(alumno_id: int) -> bool:
-    """False si los 30 gratis ya se dieron antes."""
+    """Da los 30 gratis una sola vez; False si ya se dieron. El llamador debe haber validado que compro el programa."""
     with get_conn() as conn:
         return _insertar(conn, alumno_id, "gratis", BIENVENIDA, "bienvenida", str(alumno_id))
 
@@ -118,20 +120,14 @@ def _positivo(mensajes) -> None:
 
 
 def acreditar(alumno_id: int, mensajes: int, ref: str) -> bool:
-    """Compra aprobada. False si ese ref ya se acreditó (Hotmart reintenta)."""
+    """Compra aprobada. False si ese ref ya se acreditó (Mercado Pago reintenta)."""
     _positivo(mensajes)
     with get_conn() as conn:
         return _insertar(conn, alumno_id, "comprado", mensajes, "compra", ref)
 
 
-def revertir_compra(alumno_id: int, mensajes: int, ref: str) -> bool:
-    """Reembolso o contracargo: resta lo acreditado (el saldo puede quedar negativo)."""
-    _positivo(mensajes)
-    with get_conn() as conn:
-        return _insertar(conn, alumno_id, "comprado", -mensajes, "reversa", ref)
-
-
 def ajuste(alumno_id: int, delta: int, motivo: str) -> None:
+    """Ajuste manual del dueno (tambien para reembolsos/contracargos): puede dejar el saldo negativo."""
     with get_conn() as conn:
         conn.execute("INSERT INTO mayordomo_creditos (alumno_id, bolsa, delta, motivo, ref) VALUES (%s, 'comprado', %s, %s, %s)",
                      (alumno_id, delta, f"ajuste: {motivo}", str(uuid.uuid4())))
@@ -177,7 +173,7 @@ def demo() -> None:
     assert bolsa_a_gastar({"gratis": 1, "comprado": 9, "total": 10}) == "gratis"
     assert bolsa_a_gastar({"gratis": 0, "comprado": 5, "total": 5}) == "comprado"
     assert bolsa_a_gastar({"gratis": 0, "comprado": 0, "total": 0}) is None
-    assert bolsa_a_gastar({"gratis": 5, "comprado": -10, "total": -5}) is None  # reembolso dejo el total negativo: sin chat
+    assert bolsa_a_gastar({"gratis": 5, "comprado": -10, "total": -5}) is None  # un ajuste dejo el total negativo: sin chat
     assert bolsa_a_gastar({"gratis": 5, "comprado": -5, "total": 0}) is None
     assert bolsa_a_gastar({"gratis": 5, "comprado": -4, "total": 1}) == "gratis"
     assert bolsa_a_gastar(saldos([("gratis", 5), ("comprado", 100), ("comprado", -105)])) is None  # via saldos(), como lo usa debitar()
@@ -186,12 +182,11 @@ def demo() -> None:
     assert _sanear({"activos": ["DROP TABLE;", 5, "GOLD", "GOLD"]}) == {"activos": ["GOLD"]}
 
     for malo in (0, -5, 2.5, True, "3"):
-        for f in (acreditar, revertir_compra):
-            try:
-                f(1, malo, "x")
-            except ValueError:
-                continue
-            raise AssertionError((f.__name__, malo))
+        try:
+            acreditar(1, malo, "x")
+        except ValueError:
+            continue
+        raise AssertionError(("acreditar", malo))
 
     url = os.environ.get("MTB_TEST_DATABASE_URL")
     previa = os.environ.get("DATABASE_URL")
@@ -230,10 +225,10 @@ def demo() -> None:
             [h.join() for h in hilos]
             assert sorted(r is None for r in res) == [False, True], res
             assert estado(b)["total"] == 0
-            # (c) acreditar idempotente por ref; revertir tambien
+            # (c) acreditar idempotente por ref; el ajuste manual del dueno resta (reembolsos a mano)
             assert acreditar(b, 100, "hotmart-1") is True and acreditar(b, 100, "hotmart-1") is False
             assert estado(b)["comprado"] == 100
-            assert revertir_compra(b, 100, "hotmart-1") is True and revertir_compra(b, 100, "hotmart-1") is False
+            ajuste(b, -100, "reembolso manual")
             assert estado(b)["comprado"] == 0
             # (d) devolver_uso restaura el saldo (y solo una vez)
             ref = debitar(a)
@@ -246,7 +241,7 @@ def demo() -> None:
             r2 = debitar(c)
             e = estado(c)
             assert r2 and e["gratis"] == 0 and e["comprado"] == 4 and e["movimientos"][0]["motivo"] == "uso"
-            # (f) total negativo (reembolso tras gastar): no se debita aunque queden gratis
+            # (f) total negativo (ajuste del dueno tras gastar): no se debita aunque queden gratis
             activar_bienvenida(d)
             ajuste(d, -40, "prueba")
             assert estado(d)["total"] == -10 and debitar(d) is None and estado(d)["gratis"] == 30

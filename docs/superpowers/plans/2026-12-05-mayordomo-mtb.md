@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Asistente de chat dentro del panel de alumnos, con 30 mensajes gratis una sola vez, paquetes de pago desde 10 USD por Mercado Pago, y estado de cuenta por alumno.
+**Goal:** Asistente de chat dentro del panel de alumnos, con 30 mensajes gratis una sola vez (solo para quien compró el programa, membresía Hotmart validada; decisión del dueño, 6 dic 2026), paquetes de pago desde 10 USD por Mercado Pago, y estado de cuenta por alumno.
 
 **Architecture:** Módulos nuevos en `api/` y `persistencia/` con el mismo patrón del repo: lógica pura + `demo()` con `assert` (sin pytest), y una capa delgada de SQL. Un libro de créditos en Postgres (bolsas `gratis` / `comprado`) es la única fuente de saldo. El chat llama a Claude con el SDK oficial de Anthropic; las herramientas de datos son de solo lectura y reciben el alumno de la sesión, nunca del texto del chat.
 
@@ -50,7 +50,6 @@
   - `debitar(alumno_id: int) -> str | None` → `ref` (uuid) del uso, o `None` sin saldo; atómico por alumno
   - `devolver_uso(alumno_id: int, ref: str) -> None`
   - `acreditar(alumno_id: int, mensajes: int, ref: str) -> bool` (False si ese `ref` ya existe)
-  - `revertir_compra(alumno_id: int, mensajes: int, ref: str) -> bool`
   - `ajuste(alumno_id: int, delta: int, motivo: str) -> None` (bolsa `comprado`)
   - `estado(alumno_id: int, limite: int = 20) -> dict` → `{"gratis", "comprado", "total", "movimientos": [{"fecha", "motivo", "delta", "bolsa", "ref"}]}`
   - `perfil(alumno_id: int) -> dict`; `guardar_perfil(alumno_id: int, preferencias: dict) -> dict` (solo claves `tono`, `nivel`, `activos`, `reportes`, `canal`, `idioma`; valores fuera de lista se descartan; `activos` máx. 10)
@@ -144,10 +143,10 @@
 - Test: `demo()` en `api/mayordomo_pagos.py`
 
 **Interfaces:**
-- Consumes: `persistencia.mayordomo.{acreditar, revertir_compra}`, `api.alumnos._alumno`, `requests`
+- Consumes: `persistencia.mayordomo.acreditar`, `api.alumnos._alumno`, `requests`
 - Produces:
   - `paquetes() -> dict[str, dict]` desde `MTB_MAYORDOMO_PAQUETES` (JSON `{"p10": {"mensajes": N, "mxn": M}}`); `{}` si no está definida
-  - `interpretar_pago(pago: dict, paquetes: dict) -> dict` → `{"accion": "acreditar" | "revertir" | "ignorar", "alumno_id": int, "paquete": str, "mensajes": int, "ref": str}` (puro)
+  - `interpretar_pago(pago: dict, paquetes: dict) -> dict` → `{"accion": "acreditar" | "ignorar", "alumno_id": int, "paquete": str, "mensajes": int, "ref": str}` (puro)
   - `firma_valida(headers: dict, query: dict, secreto: str) -> bool`
   - `procesar_webhook(payload: dict, headers: dict, query: dict, http=None, libro=None) -> tuple[int, dict]`
   - `procesar_comprar(datos: dict, headers: dict, http=None) -> tuple[int, dict]` → 200 `{"init_point": str}`; 503 si no hay paquetes configurados o falta el token; 400 paquete inválido
@@ -158,7 +157,7 @@
 - [ ] **Step 2: Escribir `demo()` (falla):** con `paquetes = {"p10": {"mensajes": 100, "mxn": 200}}`:
   - aprobado, `external_reference="mtb:482:p10"`, `transaction_amount=200`, `currency_id="MXN"`, id `"9001"` → `{"accion": "acreditar", "alumno_id": 482, "paquete": "p10", "mensajes": 100, "ref": "9001"}`;
   - monto 1 → `ignorar`; moneda `"USD"` → `ignorar`; `external_reference="hotmart-123"` → `ignorar`; paquete `"p99"` → `ignorar`; `status="pending"` → `ignorar`;
-  - `status` `"refunded"` y `"charged_back"` con referencia válida → `revertir`;
+  - `status` `"refunded"` y `"charged_back"` con referencia válida → `ignorar` (decisión del dueño, 6 dic 2026: reembolsos y contracargos se ajustan a mano; no hay reversa);
   - `firma_valida` verdadera con la firma construida en la prueba con HMAC-SHA256 del manifiesto y falsa si cambia el `data.id`;
   - `procesar_webhook` con `http` falso: el mismo pago aprobado dos veces → un solo `acreditar` efectivo; firma inválida → 401; sin `MTB_MP_WEBHOOK_SECRET` → 503;
   - `procesar_comprar` con `libro`/`http` falsos: el `external_reference` enviado a Mercado Pago es `"mtb:{alumno_id}:p10"` y el precio sale del servidor aunque `datos` traiga `{"mxn": 1}`; sin paquetes → 503.

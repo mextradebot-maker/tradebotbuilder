@@ -1,6 +1,7 @@
 """Mayordomo MTB: estado de cuenta, perfil, ajustes de administracion y avisos al alumno.
 
-`alumno` sale siempre de la sesion. Los avisos son texto fijo (nunca texto del modelo ni datos del alumno
+`alumno` sale siempre de la sesion. Los reembolsos y contracargos de Mercado Pago no se procesan solos: el dueno ajusta el saldo
+a mano con procesar_admin (ajuste). Los avisos son texto fijo (nunca texto del modelo ni datos del alumno
 mas alla de su correo/chat) y de mejor esfuerzo: `avisar` nunca lanza y no registra direcciones ni tokens.
 """
 import logging
@@ -20,6 +21,10 @@ AVISOS = {
 }
 
 
+AVISO_PROGRAMA = ("Los 30 mensajes gratis son para quienes compran el programa de MexTradeBot. "
+                  "Compra el programa para activarlos.")  # sin enlace: el repo no tiene la URL de compra del programa
+
+
 def _paquetes() -> list:
     try:
         from api import mayordomo_pagos  # import perezoso: evita el ciclo
@@ -29,26 +34,36 @@ def _paquetes() -> list:
         return []
 
 
-def procesar_estado(headers: dict, sesion=None, libro=None, paquetes=None) -> tuple[int, dict]:
+def procesar_estado(headers: dict, sesion=None, libro=None, paquetes=None, es_comprador=None) -> tuple[int, dict]:
+    """`es_alumno` = compro el programa (membresia Hotmart validada): solo a ellos se les dan los 30 gratis."""
     if sesion is None:
         from api.alumnos import _alumno as sesion
     if libro is None:
         from persistencia import mayordomo as libro
+    if es_comprador is None:
+        from api import mayordomo  # perezoso: evita el ciclo; es el mismo consultor que usa el chat
+
+        es_comprador = mayordomo.es_comprador
     alumno = sesion(headers)
     if not alumno:
         return 401, {"error": "sin_sesion"}
     aid = alumno["id"]
     try:
-        libro.activar_bienvenida(aid)
+        comprador = bool(es_comprador(alumno.get("correo") or ""))  # si la consulta falla: 502 y no se da nada
+        if comprador:
+            libro.activar_bienvenida(aid)  # idempotente: se dan una sola vez, la primera vez que ya es comprador
         e = libro.estado(aid)
         p = libro.perfil(aid)
     except Exception as ex:
         _log.error("mayordomo: estado fallo alumno=%s tipo=%s", aid, type(ex).__name__)
         return 502, {"error": "no_disponible"}
-    return 200, {"alumno": {"id": aid, "nombre": alumno.get("nombre")},
+    cuerpo = {"alumno": {"id": aid, "nombre": alumno.get("nombre")}, "es_alumno": comprador,
                  "gratis": e["gratis"], "comprado": e["comprado"], "total": e["total"],
                  "movimientos": e["movimientos"],  # fechas ya son str ISO
                  "perfil": p, "paquetes": (paquetes or _paquetes)()}
+    if not comprador:
+        cuerpo["aviso"] = AVISO_PROGRAMA
+    return 200, cuerpo
 
 
 def procesar_guardar_perfil(datos: dict, headers: dict, sesion=None, libro=None) -> tuple[int, dict]:
@@ -135,9 +150,11 @@ def avisar_eventos(alumno: dict, eventos: list) -> None:
 
 class _Libro:
     def __init__(self):
-        self.ajustes, self.perfiles, self.ids = [], {}, {"ana@x.com": 7}
+        self.ajustes, self.perfiles, self.ids, self.activaciones = [], {}, {"ana@x.com": 7}, []
 
-    def activar_bienvenida(self, aid): return True
+    def activar_bienvenida(self, aid):
+        self.activaciones.append(aid)
+        return True
     def estado(self, aid, limite=20):
         return {"gratis": 30, "comprado": 0, "total": 30,
                 "movimientos": ([{"fecha": "2026-12-05T00:00:00", "motivo": f"ajuste: {self.ajustes[-1][1]}", "delta": self.ajustes[-1][0],
@@ -156,15 +173,30 @@ def demo() -> None:
     ses = lambda h: A if h.get("Cookie") else None  # noqa: E731
     paq = lambda: [{"id": "p100", "mensajes": 100, "mxn": 99}]  # noqa: E731
     l = _Libro()
+    SI = lambda correo: True  # noqa: E731  (comprador del programa; nunca la BD real)
 
-    assert procesar_estado({}, sesion=ses, libro=l)[0] == 401
-    st, c = procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq)
+    assert procesar_estado({}, sesion=ses, libro=l, es_comprador=SI)[0] == 401
+    st, c = procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq, es_comprador=SI)
     assert st == 200 and c["gratis"] == 30 and c["paquetes"] == paq() and c["perfil"] == {} and c["alumno"]["id"] == 7
-    assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l)[1]["paquetes"] == []  # sin paquetes configurados -> []
+    assert c["es_alumno"] is True and "aviso" not in c and l.activaciones == [7]
+    assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, es_comprador=SI)[1]["paquetes"] == []  # sin paquetes configurados -> []
+
+    # no comprador (cuenta gratis): sin bienvenida, es_alumno False y el aviso del programa; la consulta recibe el correo de la sesion
+    class _LibroVacio(_Libro):
+        def estado(self, aid, limite=20): return {"gratis": 0, "comprado": 0, "total": 0, "movimientos": []}
+    lv, visto = _LibroVacio(), []
+    st, c = procesar_estado({"Cookie": "x"}, sesion=ses, libro=lv, paquetes=paq, es_comprador=lambda correo: visto.append(correo) or False)
+    assert st == 200 and c["es_alumno"] is False and c["gratis"] == 0 and c["total"] == 0 and c["aviso"] == AVISO_PROGRAMA
+    assert c["aviso"] == "Los 30 mensajes gratis son para quienes compran el programa de MexTradeBot. Compra el programa para activarlos."
+    assert lv.activaciones == [] and visto == ["ana@x.com"]
+    # si la consulta de membresia falla: 502, sin bienvenida (no se asume que no compro ni que si)
+    def cae(correo): raise RuntimeError("bd caida")
+    lv = _LibroVacio()
+    assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=lv, es_comprador=cae) == (502, {"error": "no_disponible"}) and lv.activaciones == []
     previo_activo = os.environ.get("MAYORDOMO_ACTIVO")
     os.environ["MAYORDOMO_ACTIVO"] = "0"  # interruptor del chat apagado: el estado de cuenta (saldo, compras) sigue funcionando
     try:
-        assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq)[0] == 200
+        assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq, es_comprador=SI)[0] == 200
     finally:
         if previo_activo is None:
             os.environ.pop("MAYORDOMO_ACTIVO", None)
@@ -173,7 +205,7 @@ def demo() -> None:
     previo = os.environ.get("MTB_MAYORDOMO_PAQUETES")
     os.environ["MTB_MAYORDOMO_PAQUETES"] = '{"p100": {"mensajes": 100, "mxn": 99}, "malo": {"mensajes": 0, "mxn": 1}}'
     try:  # forma que pinta el panel: [{id, mensajes, mxn}], desde api.mayordomo_pagos.paquetes()
-        assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l)[1]["paquetes"] == [{"id": "p100", "mensajes": 100, "mxn": 99}]
+        assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, es_comprador=SI)[1]["paquetes"] == [{"id": "p100", "mensajes": 100, "mxn": 99}]
     finally:
         os.environ.pop("MTB_MAYORDOMO_PAQUETES") if previo is None else os.environ.__setitem__("MTB_MAYORDOMO_PAQUETES", previo)
 

@@ -5,8 +5,11 @@ El texto del alumno va solo en turnos `user`; `system` = REGLAS_FIJAS + preferen
 `alumno` sale de la sesion, nunca de lo que diga el modelo.
 El historial de la conversacion vive en el SERVIDOR (memoria, se pierde al reiniciar): el `historial` que mande el navegador se ignora,
 porque un turno `assistant` falsificado seria una via de inyeccion.
+Los 30 mensajes gratis son SOLO para quien compro el programa (membresia validada por Hotmart: persistencia.membresias.nivel_de). Una cuenta
+gratis no recibe nada (402 requiere_programa); asi un registro desechable no gasta en Anthropic. Si la consulta de membresia falla, no se da
+nada y el chat responde 502 (nunca se asume "no comprador"). Los paquetes de mensajes los puede comprar cualquiera.
 Interruptor y tope de gasto: MAYORDOMO_ACTIVO=0 apaga el chat (503 antes de cobrar); MTB_MAYORDOMO_GRATIS_DIARIO (def. 500) limita los
-mensajes servidos de la bolsa GRATIS por dia UTC en todo el servidor (el registro es libre: sin tope, el gasto en Anthropic no tiene techo).
+mensajes servidos de la bolsa GRATIS por dia UTC en todo el servidor (quien ya pago mensajes no depende del tope).
 """
 import json
 import logging
@@ -38,6 +41,23 @@ _hist: dict[int, tuple[float, list]] = {}   # alumno_id -> (ultimo uso, turnos u
 _hist_lock = threading.Lock()
 _gratis_dia = {"dia": None, "n": 0, "avisado": False}
 _gratis_lock = threading.Lock()
+
+
+def _consultar_membresia(correo: str) -> bool:
+    """True si la cuenta tiene membresia vigente del programa (Hotmart). Lanza si la consulta falla."""
+    from persistencia import membresias
+
+    return membresias.nivel_de(correo or "") is not None
+
+
+es_comprador = _consultar_membresia  # inyectable (pruebas): funcion(correo) -> bool
+
+
+def _sin_saldo(comprador: bool, estado: dict) -> tuple[int, dict]:
+    """402 de quien no puede gastar: sin programa ni mensajes comprados -> requiere_programa; los demas -> sin_saldo."""
+    if not comprador and estado["comprado"] <= 0:
+        return 402, {"error": "requiere_programa"}
+    return 402, {"error": "sin_saldo"}
 
 
 def _activo() -> bool:
@@ -190,7 +210,9 @@ def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas, on
 
 
 def responder(alumno: dict, mensaje: str, historial: list, cliente=None, libro=None, avisador=None,
-              herramientas=None, ahora=None, on_uso=None) -> tuple[int, dict]:
+              herramientas=None, ahora=None, on_uso=None, es_comprador=None) -> tuple[int, dict]:
+    if es_comprador is None:
+        es_comprador = globals()["es_comprador"]
     if libro is None:
         from persistencia import mayordomo as libro
     if herramientas is None:
@@ -205,15 +227,17 @@ def responder(alumno: dict, mensaje: str, historial: list, cliente=None, libro=N
     reloj = ahora or time.time
     if _limitado(aid, reloj()):
         return 429, {"error": "muy_rapido"}
-    try:  # antes de cobrar: cualquier fallo aqui no cuesta credito
-        libro.activar_bienvenida(aid)
+    try:  # antes de cobrar: cualquier fallo aqui no cuesta credito (ni da gratis: sin consulta de membresia no hay bienvenida)
+        comprador = bool(es_comprador(alumno.get("correo") or ""))
+        if comprador:
+            libro.activar_bienvenida(aid)  # idempotente: los 30 se dan una sola vez, cuando la membresia ya esta validada
         sistema = prompt_sistema(libro.perfil(aid))
         cliente = cliente or _cliente_real()
         antes = libro.estado(aid)
     except Exception as e:
         _log.error("mayordomo: fallo antes de cobrar alumno=%s tipo=%s", aid, type(e).__name__)
         return 502, {"error": "no_disponible"}
-    gratis = antes["gratis"] > 0  # debitar() gasta primero la bolsa gratis
+    gratis = antes["gratis"] > 0 and antes["comprado"] <= 0  # debitar() gasta primero la bolsa gratis; quien ya pago mensajes no depende del tope
     if gratis and not _reservar_gratis(reloj()):
         return 503, {"error": "gratis_agotado_hoy"}
     try:
@@ -225,7 +249,7 @@ def responder(alumno: dict, mensaje: str, historial: list, cliente=None, libro=N
     if ref is None:
         if gratis:
             _liberar_gratis()
-        return 402, {"error": "sin_saldo"}
+        return _sin_saldo(comprador, antes)
     devuelto = liberado = False
     try:  # desde aqui, todo fallo devuelve el mensaje: nunca se queda un cobro sin respuesta
         msgs = _limpiar_historial(historial) + [{"role": "user", "content": mensaje}]
@@ -316,11 +340,14 @@ class _Libro:
         self.s = {"gratis": gratis, "comprado": comprado}
         self.devueltos = []
         self.n = 0
+        self.activaciones = []
 
     def _est(self):
         return {**self.s, "total": self.s["gratis"] + self.s["comprado"], "movimientos": []}
 
-    def activar_bienvenida(self, aid): return False
+    def activar_bienvenida(self, aid):
+        self.activaciones.append(aid)
+        return False
     def perfil(self, aid): return {"tono": "cercano", "activos": ["XAUUSD"]}
     def estado(self, aid): return self._est()
 
@@ -373,6 +400,18 @@ class _Herr:
 
 
 def demo() -> None:
+    global es_comprador
+    previo = es_comprador
+    es_comprador = lambda correo: True  # noqa: E731  (por defecto las pruebas son de comprador; nunca la BD real)
+    try:
+        _demo()
+        _demo_programa()
+    finally:
+        es_comprador = previo
+    print("api.mayordomo.demo() OK")
+
+
+def _demo() -> None:
     A = {"id": 7}
     reloj = lambda: 1000.0  # noqa: E731
 
@@ -545,7 +584,7 @@ def demo() -> None:
         def __init__(self): super().__init__(); self.r = []
         def emit(self, rec): self.r.append(rec.getMessage())
     cap = _Cap(); _log.addHandler(cap)
-    l = _Libro(gratis=5); l.estado = lambda aid: {"gratis": 4}  # sin 'comprado'/'total'
+    l = _Libro(gratis=5); l.estado = lambda aid: {"gratis": 4, "comprado": 0}  # sin 'total'
     st, _ = responder({"id": 50}, "hola", [], cliente=_Cliente(_texto("a")), libro=l, ahora=reloj)
     assert st == 502 and l.s["gratis"] == 5 and len(l.devueltos) == 1
     l = _Libro(gratis=5); l.devolver_uso = lambda aid, ref: (_ for _ in ()).throw(RuntimeError("db"))
@@ -554,7 +593,7 @@ def demo() -> None:
     assert st == 502 and any("alumno=51" in m and "ref=gratis:1" in m and "RuntimeError" in m for m in cap.r)
     assert any("ValueError" in m for m in cap.r) and not any("secreta" in m or "hola" in m for m in cap.r)
 
-    # saldo total <= 0 (reembolso dejo comprado negativo): 402 aunque queden gratis, sin llamar al modelo
+    # saldo total <= 0 (ajuste del dueno dejo comprado negativo): 402 aunque queden gratis, sin llamar al modelo
     c, l = _Cliente(), _Libro(gratis=5, comprado=-10)
     assert responder({"id": 52}, "hola", [], cliente=c, libro=l, ahora=reloj) == (402, {"error": "sin_saldo"}) and c.llamadas == []
 
@@ -578,7 +617,87 @@ def demo() -> None:
     assert procesar_chat({"mensaje": 123, "historial": "x"}, {}, sesion=lambda h: {"id": 40}, cliente=c, libro=l)[0] == 400
     assert procesar_chat({"mensaje": "hola", "historial": "x"}, {}, sesion=lambda h: {"id": 41}, cliente=c, libro=l, ahora=reloj)[0] == 200
 
-    print("api.mayordomo.demo() OK")
+
+class _LibroBienv(_Libro):
+    """Como el libro real: activar_bienvenida da los 30 gratis una sola vez."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.dada = False
+
+    def activar_bienvenida(self, aid):
+        self.activaciones.append(aid)
+        if self.dada:
+            return False
+        self.dada = True
+        self.s["gratis"] += 30
+        return True
+
+
+def _demo_programa() -> None:
+    """Los 30 gratis son solo para compradores del programa (membresia validada); la cuenta gratis recibe un aviso."""
+    reloj = lambda: 1000.0  # noqa: E731
+    SI, NO = (lambda correo: True), (lambda correo: False)  # noqa: E731
+
+    # no comprador sin saldo: 402 requiere_programa, sin cobro, sin llamar al modelo y sin dar la bienvenida
+    c, l = _Cliente(), _LibroBienv()
+    assert responder({"id": 100, "correo": "x@example.com"}, "hola", [], cliente=c, libro=l, ahora=reloj, es_comprador=NO) == (402, {"error": "requiere_programa"})
+    assert l.activaciones == [] and l.n == 0 and c.llamadas == [] and l.s == {"gratis": 0, "comprado": 0}
+    # por la ruta del servidor (procesar_chat) tambien; la consulta recibe el correo de la sesion
+    visto = []
+    assert procesar_chat({"mensaje": "hola"}, {}, sesion=lambda h: {"id": 101, "correo": "y@example.com"}, cliente=c, libro=l, ahora=reloj,
+                         es_comprador=lambda correo: visto.append(correo) or False) == (402, {"error": "requiere_programa"})
+    assert visto == ["y@example.com"] and l.activaciones == []
+
+    # comprador: recibe los 30 una sola vez (idempotente) y chatea
+    c, l = _Cliente(_texto("a"), _texto("b")), _LibroBienv()
+    st, cuerpo = responder({"id": 102, "correo": "z@example.com"}, "uno", [], cliente=c, libro=l, ahora=lambda: 2000.0, es_comprador=SI)
+    assert st == 200 and cuerpo["saldo"]["gratis"] == 29 and l.dada
+    st, cuerpo = responder({"id": 102, "correo": "z@example.com"}, "dos", [], cliente=c, libro=l, ahora=lambda: 2010.0, es_comprador=SI)
+    assert st == 200 and cuerpo["saldo"]["gratis"] == 28 and l.activaciones == [102, 102]  # se intenta cada vez, el libro da una sola
+    # la cuenta gratis que luego compra el programa recibe los 30 en su siguiente mensaje
+    c, l = _Cliente(_texto("a")), _LibroBienv()
+    assert responder({"id": 103, "correo": "w@example.com"}, "hola", [], cliente=c, libro=l, ahora=reloj, es_comprador=NO)[0] == 402
+    st, cuerpo = responder({"id": 103, "correo": "w@example.com"}, "hola", [], cliente=c, libro=l, ahora=lambda: 2020.0, es_comprador=SI)
+    assert st == 200 and cuerpo["saldo"]["gratis"] == 29
+
+    # comprador sin saldo (agoto todo): sin_saldo, no requiere_programa
+    c, l = _Cliente(), _Libro()
+    assert responder({"id": 104, "correo": "v@example.com"}, "hola", [], cliente=c, libro=l, ahora=reloj, es_comprador=SI) == (402, {"error": "sin_saldo"})
+
+    # error al consultar la membresia: 502, nada de bienvenida, sin cobro ni modelo (nunca se trata como "no comprador")
+    def cae(correo): raise RuntimeError("bd caida")
+    c, l = _Cliente(), _LibroBienv()
+    assert responder({"id": 105, "correo": "u@example.com"}, "hola", [], cliente=c, libro=l, ahora=reloj, es_comprador=cae) == (502, {"error": "no_disponible"})
+    assert l.activaciones == [] and l.n == 0 and c.llamadas == [] and l.s["gratis"] == 0
+
+    # no comprador con mensajes comprados: chatea normal (los paquetes los puede comprar cualquiera); sin bienvenida
+    c, l = _Cliente(_texto("a")), _LibroBienv(comprado=5)
+    st, cuerpo = responder({"id": 106, "correo": "t@example.com"}, "hola", [], cliente=c, libro=l, ahora=reloj, es_comprador=NO)
+    assert st == 200 and cuerpo["saldo"] == {"gratis": 0, "comprado": 4, "total": 4} and l.activaciones == []
+    # ...y al acabarse, vuelve a pedir el programa en vez de decir solo "sin saldo"
+    l.s["comprado"] = 0
+    assert responder({"id": 106, "correo": "t@example.com"}, "hola", [], cliente=c, libro=l, ahora=lambda: 1010.0, es_comprador=NO) == (402, {"error": "requiere_programa"})
+
+    # quien tiene gratis Y comprados no depende del tope diario de gratis (aunque ya se agoto)
+    viejo = os.environ.get("MTB_MAYORDOMO_GRATIS_DIARIO")
+    dia = 86400 * 21000
+    try:
+        os.environ["MTB_MAYORDOMO_GRATIS_DIARIO"] = "1"
+        ahora = lambda: dia + 10.0  # noqa: E731
+        c = _Cliente(_texto("a"), _texto("b"), _texto("c"))
+        assert responder({"id": 107}, "1", [], cliente=c, libro=_Libro(gratis=5), ahora=ahora, es_comprador=SI)[0] == 200
+        assert responder({"id": 108}, "2", [], cliente=c, libro=_Libro(gratis=5), ahora=ahora, es_comprador=SI) == (503, {"error": "gratis_agotado_hoy"})  # tope agotado
+        l = _Libro(gratis=3, comprado=5)
+        st, cuerpo = responder({"id": 109}, "3", [], cliente=c, libro=l, ahora=ahora, es_comprador=SI)
+        assert st == 200 and cuerpo["saldo"]["gratis"] == 2  # sirve aunque el tope este agotado y no lo consume
+        assert responder({"id": 110}, "4", [], cliente=c, libro=_Libro(gratis=5), ahora=lambda: dia + 20.0, es_comprador=SI)[0] == 503  # el 3o no se consumio: sigue agotado por el 1o
+    finally:
+        _gratis_dia.update(dia=None, n=0, avisado=False)
+        if viejo is None:
+            os.environ.pop("MTB_MAYORDOMO_GRATIS_DIARIO", None)
+        else:
+            os.environ["MTB_MAYORDOMO_GRATIS_DIARIO"] = viejo
 
 
 def _demo_tope_e_historial() -> None:

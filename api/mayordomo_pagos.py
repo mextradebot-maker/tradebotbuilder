@@ -1,14 +1,13 @@
 """Mayordomo MTB: cobro con Mercado Pago (aplicacion NUEVA, separada de Hotmart).
 
 OPERACION (leer antes de tocar MTB_MAYORDOMO_PAQUETES):
-- Los ids de paquete son INMUTABLES una vez vendidos. Cambiar el precio o los mensajes de un id existente rompe el cruce y la reversa
-  de los pagos viejos (un pago de $200 contra un paquete que ahora cuesta $250 se ignora como monto_menor; la reversa restaria otra
-  cantidad de mensajes). Para cambiar una oferta se crea un id NUEVO y el viejo se deja (o se retira solo cuando ya no haya pagos
-  recientes que conciliar).
-- Contracargo que el vendedor gana despues: el libro ya tiene la reversa (motivo `reversa`, ref = id del pago). No se re-acredita
-  solo: se devuelve el saldo a mano con el ajuste de administracion (persistencia.mayordomo.ajuste, motivo que cite el id del pago).
-- Dinero recibido sin credito (alumno inexistente, monto menor al precio, moneda/paquete desconocidos, reembolso parcial): se
-  registra en el log y se avisa al dueno por Slack (solo id de pago y codigo del motivo, sin datos del pagador).
+- Los ids de paquete son INMUTABLES una vez vendidos. Cambiar el precio o los mensajes de un id existente rompe el cruce de los pagos
+  viejos (un pago de $200 contra un paquete que ahora cuesta $250 se ignora como monto_menor). Para cambiar una oferta se crea un id
+  NUEVO y el viejo se deja (o se retira solo cuando ya no haya pagos recientes que conciliar).
+- REEMBOLSOS Y CONTRACARGOS NO SE PROCESAN AQUI (decision del dueno, 6 dic 2026): un pago `refunded`/`charged_back` se ignora, sin
+  reversa ni aviso. El dueno resta (o devuelve) los mensajes a mano con la ruta de administracion (procesar_admin -> ajuste).
+- Dinero recibido sin credito (alumno inexistente, monto menor al precio, moneda/paquete desconocidos): se registra en el log y se
+  avisa al dueno por Slack (solo id de pago y codigo del motivo, sin datos del pagador).
 """
 import hashlib
 import hmac
@@ -67,7 +66,7 @@ def _dec(v):
 def paquetes() -> dict:
     """MTB_MAYORDOMO_PAQUETES = {"p10": {"mensajes": N, "mxn": M}}. Entradas invalidas se descartan; {} si no hay.
 
-    Los ids son INMUTABLES una vez vendidos: cambiar precio o mensajes de un id existente rompe el cruce y la reversa de pagos
+    Los ids son INMUTABLES una vez vendidos: cambiar precio o mensajes de un id existente rompe el cruce de pagos
     viejos. Para cambiar una oferta, crear un id nuevo."""
     try:
         crudo = json.loads(os.environ.get("MTB_MAYORDOMO_PAQUETES", "") or "{}")
@@ -104,16 +103,15 @@ def _ignorar(ref="") -> dict:
 
 
 def _descartado(ref: str, status, motivo: str) -> dict:
-    """Referencia `mtb` valida pero pago aprobado/reembolsado que no se procesa: aviso para revision manual (sin datos del pagador)."""
-    if status in ("approved", "refunded", "charged_back"):
-        _log.warning("mayordomo: pago %s con referencia mtb ignorado motivo=%s", ref, motivo)
+    """Referencia `mtb` valida pero pago aprobado que no se acredita: aviso para revision manual (sin datos del pagador)."""
     if status == "approved":  # dinero recibido que no se acredita
+        _log.warning("mayordomo: pago %s con referencia mtb ignorado motivo=%s", ref, motivo)
         _alertar(motivo, ref)
     return _ignorar(ref)
 
 
 def interpretar_pago(pago: dict, paquetes: dict) -> dict:
-    """Pago de Mercado Pago -> acreditar | revertir | ignorar. Puro y estricto: ante la duda, ignorar."""
+    """Pago de Mercado Pago -> acreditar | ignorar. Puro y estricto: ante la duda, ignorar. Solo `approved` acredita; refunded/charged_back se ignoran."""
     if not isinstance(pago, dict):
         return _ignorar()
     pid = pago.get("id")
@@ -132,23 +130,11 @@ def interpretar_pago(pago: dict, paquetes: dict) -> dict:
     if pago.get("currency_id") != MONEDA:
         return _descartado(ref, status, "moneda")
     monto, precio = _dec(pago.get("transaction_amount")), _dec(paq["mxn"])
-    if monto is None or monto <= 0 or monto < precio:  # nunca se acredita (ni se revierte) lo que no pago el precio
+    if monto is None or monto <= 0 or monto < precio:  # nunca se acredita lo que no pago el precio
         return _descartado(ref, status, "monto_menor")
-    if status == "approved":
-        reembolsado = _dec(pago.get("transaction_amount_refunded")) or Decimal(0)
-        if reembolsado >= monto:
-            accion = "revertir"
-        elif reembolsado > 0:  # reembolso parcial: el libro no puede revertir una parte; se deja como esta, pero el dueno lo decide
-            _log.warning("mayordomo: pago %s con reembolso parcial ignorado", ref)
-            _alertar("reembolso_parcial", ref)
-            return _ignorar(ref)
-        else:
-            accion = "acreditar"
-    elif status in ("refunded", "charged_back"):
-        accion = "revertir"
-    else:
+    if status != "approved":  # pendiente, rechazado, reembolsado, contracargo...: no se acredita ni se revierte (lo ajusta el dueno)
         return _ignorar(ref)
-    return {"accion": accion, "alumno_id": alumno_id, "paquete": paquete, "mensajes": paq["mensajes"], "ref": ref}
+    return {"accion": "acreditar", "alumno_id": alumno_id, "paquete": paquete, "mensajes": paq["mensajes"], "ref": ref}
 
 
 def _h(headers: dict, nombre: str) -> str:
@@ -199,7 +185,7 @@ def _alumno_por_id(alumno_id: int):
 
 
 def _aplicar(pago: dict, paq: dict, libro, avisador) -> str:
-    """Un pago ya traido de la API -> libro. Idempotente por id de pago. Devuelve acreditado|revertido|duplicado|ignorar|alumno_desconocido."""
+    """Un pago ya traido de la API -> libro. Idempotente por id de pago. Devuelve acreditado|duplicado|ignorar|alumno_desconocido."""
     r = interpretar_pago(pago, paq)
     if r["accion"] == "ignorar":
         return "ignorar"
@@ -208,17 +194,13 @@ def _aplicar(pago: dict, paq: dict, libro, avisador) -> str:
         _log.error("mayordomo: pago %s para alumno inexistente %s; sin acreditar", r["ref"], r["alumno_id"])
         _alertar("alumno_desconocido", r["ref"])
         return "alumno_desconocido"
-    if r["accion"] == "acreditar":
-        if not libro.acreditar(r["alumno_id"], r["mensajes"], r["ref"]):
-            return "duplicado"
-        try:  # el aviso no puede tumbar un credito ya guardado (daria 502 y MP reintentaria)
-            avisador(alumno, EVENTO_ACREDITADO)
-        except Exception as e:
-            _log.warning("mayordomo: aviso de compra fallo tipo=%s", type(e).__name__)
-        return "acreditado"
-    # revertir: si nunca se acredito (aviso perdido) se acredita primero para que el neto sea 0 y no un saldo negativo ajeno
-    libro.acreditar(r["alumno_id"], r["mensajes"], r["ref"])
-    return "revertido" if libro.revertir_compra(r["alumno_id"], r["mensajes"], r["ref"]) else "duplicado"
+    if not libro.acreditar(r["alumno_id"], r["mensajes"], r["ref"]):
+        return "duplicado"
+    try:  # el aviso no puede tumbar un credito ya guardado (daria 502 y MP reintentaria)
+        avisador(alumno, EVENTO_ACREDITADO)
+    except Exception as e:
+        _log.warning("mayordomo: aviso de compra fallo tipo=%s", type(e).__name__)
+    return "acreditado"
 
 
 _ultimo_aviso: threading.Thread | None = None  # solo para que la autoprueba espere al hilo
@@ -443,10 +425,6 @@ class _Libro:
         assert isinstance(mensajes, int) and mensajes > 0
         return self._mov(aid, "compra", ref, mensajes)
 
-    def revertir_compra(self, aid, mensajes, ref):
-        assert isinstance(mensajes, int) and mensajes > 0
-        return self._mov(aid, "reversa", ref, -mensajes)
-
     def saldo(self, aid):
         return sum(v for (a, _, _), v in self.libro.items() if a == aid)
 
@@ -495,12 +473,10 @@ def demo() -> None:
     for m in malos:
         assert interpretar_pago(pago(**m), PAQ)["accion"] == "ignorar", m
     assert interpretar_pago("no es dict", PAQ)["accion"] == "ignorar" and interpretar_pago(pago(), {})["accion"] == "ignorar"
-    for st in ("refunded", "charged_back"):
-        assert interpretar_pago(pago(status=st), PAQ) == {**ok, "accion": "revertir"}, st
-    assert interpretar_pago(pago(status="approved", transaction_amount_refunded=200), PAQ)["accion"] == "revertir"
-    assert interpretar_pago(pago(status="approved", transaction_amount_refunded="200.00"), PAQ)["accion"] == "revertir"
-    assert interpretar_pago(pago(status="approved", transaction_amount_refunded=50), PAQ)["accion"] == "ignorar"  # parcial
+    for st in ("refunded", "charged_back"):  # el dueno maneja reembolsos y contracargos a mano: no hay reversa
+        assert interpretar_pago(pago(status=st), PAQ) == {"accion": "ignorar", "alumno_id": None, "paquete": None, "mensajes": 0, "ref": "9001"}, st
     assert interpretar_pago(pago(status="approved", transaction_amount_refunded=0), PAQ)["accion"] == "acreditar"
+    assert interpretar_pago(pago(status="approved", transaction_amount_refunded=200), PAQ)["accion"] == "acreditar"  # el reembolso lo maneja el dueno
     assert interpretar_pago(pago(status="refunded", transaction_amount=1), PAQ)["accion"] == "ignorar"  # nunca pago el precio
     assert interpretar_pago(pago(status="refunded", currency_id="USD"), PAQ)["accion"] == "ignorar"
     assert interpretar_pago(pago(status="refunded", external_reference="hotmart-1"), PAQ)["accion"] == "ignorar"
@@ -531,7 +507,7 @@ def demo() -> None:
     # alerta al dueno: solo pagos APROBADOS que no se acreditan; solo id de pago + motivo, sin datos del pagador
     alertas.clear()
     for kw, motivo in ((dict(transaction_amount=1), "monto_menor"), (dict(currency_id="USD"), "moneda"),
-                       (dict(external_reference="mtb:482:p99"), "paquete_desconocido"), (dict(transaction_amount_refunded=50), "reembolso_parcial")):
+                       (dict(external_reference="mtb:482:p99"), "paquete_desconocido")):
         alertas.clear()
         assert interpretar_pago(pago(**kw), PAQ)["accion"] == "ignorar"
         assert len(alertas) == 1, (kw, alertas)
@@ -618,19 +594,19 @@ def demo() -> None:
         assert hook("9002")[1]["accion"] == "acreditado" and lib.saldo(482) == 200
         assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 200
 
-        http.pagos["9002"]["status"] = "refunded"  # reembolso posterior: resta una vez
-        assert hook("9002")[1]["accion"] == "revertido" and lib.saldo(482) == 100
-        assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 100
-        http.pagos["9002"]["status"] = "approved"  # "aprobado" tras el reembolso no re-acredita ni avisa
-        assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 100 and len(avisos) == 2
-        http.pagos["9002"]["status"] = "charged_back"
-        assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 100
-        assert len(avisos) == 2
+        alertas.clear()
+        movs = dict(lib.libro)
+        for estado_mp in ("refunded", "charged_back"):  # reembolso o contracargo: se ignora, no resta saldo ni avisa (lo ajusta el dueno)
+            http.pagos["9002"]["status"] = estado_mp
+            assert hook("9002")[1]["accion"] == "ignorar" and lib.saldo(482) == 200 and lib.libro == movs
+        http.pagos["9002"]["status"] = "approved"  # "aprobado" otra vez: ya estaba acreditado, no se duplica ni avisa
+        assert hook("9002")[1]["accion"] == "duplicado" and lib.saldo(482) == 200 and len(avisos) == 2 and alertas == []
+        assert not any(k[1] == "reversa" for k in lib.libro)
 
-        http.pagos["9003"] = pago(id=9003, status="refunded")  # reembolso de algo nunca acreditado: neto 0
-        assert hook("9003")[1]["accion"] == "revertido" and lib.saldo(482) == 100
-        http.pagos["9004"] = pago(id=9004, transaction_amount_refunded=50)  # parcial: se ignora
-        assert hook("9004")[1]["accion"] == "ignorar" and lib.saldo(482) == 100
+        http.pagos["9003"] = pago(id=9003, status="refunded")  # reembolsado sin haberse acreditado nunca: nada
+        assert hook("9003")[1]["accion"] == "ignorar" and lib.saldo(482) == 200
+        http.pagos["9004"] = pago(id=9004, status="charged_back")
+        assert hook("9004")[1]["accion"] == "ignorar" and lib.saldo(482) == 200 and alertas == [] and lib.libro == movs
         for i, p in enumerate((pago(id=9005, external_reference="hotmart-123"),  # Hotmart / sin prefijo
                                pago(id=9006, transaction_amount=1),  # monto menor
                                pago(id=9007, currency_id="USD"),
@@ -638,7 +614,7 @@ def demo() -> None:
                                pago(id=9009, external_reference="mtb:482:p10", status="rejected"))):
             http.pagos[str(p["id"])] = p
             assert hook(str(p["id"]))[1]["accion"] == "ignorar", p
-        assert lib.saldo(482) == 100
+        assert lib.saldo(482) == 200
         http.pagos["9010"] = pago(id=9010, external_reference="mtb:777:p10")  # alumno inexistente
         alertas.clear()
         assert hook("9010")[1]["accion"] == "alumno_desconocido" and lib.saldo(777) == 0 and len(avisos) == 2
@@ -666,7 +642,7 @@ def demo() -> None:
         assert hook("9011")[0] == 502
         lib.roto = False
         assert lib.libro == antes
-        assert hook("9011")[1]["accion"] == "acreditado" and lib.saldo(482) == 200  # el reintento si acredita
+        assert hook("9011")[1]["accion"] == "acreditado" and lib.saldo(482) == 300  # el reintento si acredita
 
         # el aviso de compra del webhook va en un hilo: el 200 no espera al correo/Telegram (hasta 20 s); el inyectado sigue sincrono
         from api import mayordomo_cuenta as cuenta
@@ -798,7 +774,7 @@ def demo() -> None:
             assert conciliar(http=http4, libro=lib4, avisador=lambda a, e: av4.append(e)) == 0 and lib4.saldo(482) == 200
         finally:
             _PAGINA = 50
-        # creados hace 5 dias pero modificados dentro de la ventana: OXXO aprobado hoy y reembolso/contracargo de hoy
+        # creados hace 5 dias pero modificados dentro de la ventana: OXXO aprobado hoy; reembolso/contracargo de hoy se ignoran
         http5, lib5, av5 = _Http(), _Libro(), []
         viejo = {"date_created": 5, "date_last_updated": 0}
         http5.pagos = {"20": pago(id=20, external_reference="mtb_482_p10", _edad=viejo),
@@ -809,11 +785,12 @@ def demo() -> None:
         for ref in ("21", "22"):
             assert lib5.acreditar(482, 100, ref)  # se acredito en su dia
         assert lib5.saldo(482) == 200
+        alertas.clear()
         assert conciliar(http=http5, libro=lib5, avisador=lambda a, e: av5.append(e)) == 1  # solo el 20 es acreditacion nueva
-        assert lib5.saldo(482) == 100 and av5 == ["creditos_acreditados"]  # +100 (20) y -100 -100 (reversas de 21 y 22)
-        assert {k[1:] for k in lib5.libro if k[1] == "reversa"} == {("reversa", "21"), ("reversa", "22")}
+        assert lib5.saldo(482) == 300 and av5 == ["creditos_acreditados"]  # +100 (20); 21 y 22 (reembolso/contracargo) no restan: lo ajusta el dueno
+        assert not any(k[1] == "reversa" for k in lib5.libro) and alertas == []
         assert all(p["range"] == "date_last_updated" for _, p in http5.gets)
-        assert conciliar(http=http5, libro=lib5, avisador=lambda a, e: av5.append(e)) == 0 and lib5.saldo(482) == 100  # idempotente
+        assert conciliar(http=http5, libro=lib5, avisador=lambda a, e: av5.append(e)) == 0 and lib5.saldo(482) == 300  # idempotente
         os.environ.pop("MTB_MP_ACCESS_TOKEN")
         assert conciliar(http=http4, libro=lib4) == 0
         os.environ["MTB_MP_ACCESS_TOKEN"] = "TEST-token"

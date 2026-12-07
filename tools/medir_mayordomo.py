@@ -192,7 +192,8 @@ def correr(preguntas: list[tuple[str, str]], modelo: str, cliente, conversacion:
         uso = []
         status, cuerpo = mayordomo.responder({"id": next(_ids), "correo": "ejemplo@mtb.test", "nombre": "Ejemplo"}, q,
                                              list(hist) if encadenada else [], cliente=cliente, libro=libro,
-                                             herramientas=herr, ahora=reloj, on_uso=uso.append)
+                                             herramientas=herr, ahora=reloj, on_uso=uso.append,
+                                             es_comprador=lambda correo: True)  # la medicion simula un comprador: sin consulta a la BD
         t_in = sum(u.input_tokens for u in uso)
         t_out = sum(u.output_tokens for u in uso)
         resp = cuerpo.get("respuesta", f"[sin respuesta: {cuerpo}]")
