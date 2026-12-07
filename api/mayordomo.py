@@ -87,12 +87,16 @@ def _cliente_real():
 def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas, on_uso=None) -> str | None:
     """Bucle manual de herramientas (tope MAX_VUELTAS). Devuelve el texto, o None si el modelo rehusa."""
     defs = herramientas.definiciones()
+    modelo = os.environ.get("MTB_MAYORDOMO_MODELO", MODELO_DEF)
+    # Haiku 5.5 no tiene fallback del lado del servidor: mandar `fallbacks`/betas de fallback es un error (docs claude-api).
+    extra = {} if modelo.startswith("claude-haiku-5-5") else {"betas": [BETA_FALLBACK], "fallbacks": "default"}
     for _ in range(MAX_VUELTAS):
-        r = cliente.beta.messages.create(
-            model=os.environ.get("MTB_MAYORDOMO_MODELO", MODELO_DEF), max_tokens=MAX_TOKENS, system=sistema,
-            messages=msgs, tools=defs, betas=[BETA_FALLBACK], fallbacks="default")
-        if on_uso is not None:  # solo para medir costo (tools/medir_mayordomo.py); la app no lo usa
-            on_uso(r.usage)
+        r = cliente.beta.messages.create(model=modelo, max_tokens=MAX_TOKENS, system=sistema, messages=msgs, tools=defs, **extra)
+        if on_uso is not None:  # solo para medir costo (tools/medir_mayordomo.py); un fallo del gancho no debe tumbar la respuesta
+            try:
+                on_uso(r.usage)
+            except Exception as e:
+                _log.warning("mayordomo: on_uso fallo tipo=%s", type(e).__name__)
         if r.stop_reason == "refusal":
             return None
         if r.stop_reason == "tool_use":
@@ -321,6 +325,30 @@ def demo() -> None:
     c, l = _Cliente(r1, r2), _Libro(gratis=5)
     assert responder({"id": 22}, "hola", [], cliente=c, libro=l, herramientas=_Herr(), ahora=reloj, on_uso=usos.append)[0] == 200
     assert [(u.input_tokens, u.output_tokens) for u in usos] == [(10, 2), (30, 5)]
+
+    # on_uso que revienta no tumba una respuesta ya generada ni devuelve el credito
+    def uso_malo(u): raise RuntimeError("gancho roto")
+    c, l = _Cliente(r2 := _texto("ok")), _Libro(gratis=5)
+    r2.usage = NS(input_tokens=1, output_tokens=1)
+    st, cuerpo = responder({"id": 23}, "hola", [], cliente=c, libro=l, ahora=reloj, on_uso=uso_malo)
+    assert st == 200 and cuerpo["respuesta"] == "ok" and l.s["gratis"] == 4 and l.devueltos == []
+
+    # fallbacks/betas: Haiku 5.5 sin ellos (no hay fallback de servidor); los demas modelos con ambos
+    viejo = os.environ.get("MTB_MAYORDOMO_MODELO")
+    try:
+        os.environ["MTB_MAYORDOMO_MODELO"] = "claude-haiku-5-5"
+        c = _Cliente(_texto("a"))
+        assert responder({"id": 24}, "hola", [], cliente=c, libro=_Libro(gratis=5), ahora=reloj)[0] == 200
+        assert "fallbacks" not in c.llamadas[0] and "betas" not in c.llamadas[0] and c.llamadas[0]["model"] == "claude-haiku-5-5"
+        os.environ["MTB_MAYORDOMO_MODELO"] = "claude-sonnet-5-5"
+        c = _Cliente(_texto("a"))
+        assert responder({"id": 25}, "hola", [], cliente=c, libro=_Libro(gratis=5), ahora=reloj)[0] == 200
+        assert c.llamadas[0]["fallbacks"] == "default" and c.llamadas[0]["betas"] == [BETA_FALLBACK]
+    finally:
+        if viejo is None:
+            os.environ.pop("MTB_MAYORDOMO_MODELO", None)
+        else:
+            os.environ["MTB_MAYORDOMO_MODELO"] = viejo
 
     # herramienta desconocida / input invalido no revienta el bucle
     c, l = _Cliente(_uso("no_existe", "raro"), _texto("ok")), _Libro(gratis=5)
