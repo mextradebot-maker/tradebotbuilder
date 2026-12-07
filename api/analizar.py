@@ -108,6 +108,10 @@ class handler(BaseHTTPRequestHandler):
             from api.reporte import procesar_reporte
 
             status, body = procesar_reporte(dict(self.headers), qs)
+        elif ruta == "/api/calendario-mercado":
+            from master.calendario import calendario
+
+            status, body = 200, calendario()
         elif ruta == "/api/setups-ahora":
             from api.reporte import procesar_publico
 

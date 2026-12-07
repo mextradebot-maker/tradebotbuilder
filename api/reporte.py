@@ -222,11 +222,13 @@ def rr_actual(v: dict) -> float | None:
 def publico(rep: dict) -> dict:
     """Recorte del reporte para el sitio/panel (sin clave): solo lo operable hoy. Los setups intradia (aplica=false) no salen."""
     es = rep["estrategias"]
+    from master.calendario import abierto
+    ahora = datetime.now(timezone.utc)
     operables = [v for v in es["estructural"]["setups"] if rr_actual(v) is not None and rr_actual(v) >= MIN_RR_ACTUAL]
     campos = ("simbolo", "temporalidad", "direccion", "entrada", "stop", "tp", "precio_actual", "distancia_pct", "modo_entrada", "velas_desde_confirmacion")
     return {
         "generado_en": rep["generado_en"],
-        "setups": [{**{k: v.get(k) for k in campos}, "rr_actual": rr_actual(v)} for v in operables],
+        "setups": [{**{k: v.get(k) for k in campos}, "rr_actual": rr_actual(v), "mercado_abierto": abierto(v["simbolo"], ahora)} for v in operables],
         "vela_medianoche": (es.get("vela_medianoche") or {}).get("candidatos"),  # None = sin dato
         "swing_express": es["swing_express"]["activos"],  # tendencia de compra en Swing; aun sin entrada/stop
         "valida_en": es["estructural"]["valida_en"],

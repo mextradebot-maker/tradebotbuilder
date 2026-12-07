@@ -63,8 +63,13 @@ def procesar_pulso(datos: dict, headers: dict, repo=None) -> tuple[int, dict]:
     except Exception as e:
         _log.exception("pulso: el despachador fallo (cuenta %s, %s %s)", cuenta, simbolo, temporalidad)
         return 503, {"ok": False, "motivo": f"master_no_disponible: {type(e).__name__}"}
+    try:  # el calendario es informativo: si falla (simbolo sin calendario) el pulso sigue igual
+        from master.calendario import estado as _mercado
+        mercado = _mercado(simbolo)
+    except Exception:
+        mercado = None
     # "cierre" antes que "orden": el parser del EA busca cada bloque desde su propia llave
-    return 200, {"ok": True, "estado": r["estado"], "motivos": r["motivos"], "cierre": r.get("cierre"), "orden": r["orden"]}
+    return 200, {"ok": True, "mercado": mercado, "estado": r["estado"], "motivos": r["motivos"], "cierre": r.get("cierre"), "orden": r["orden"]}
 
 
 def procesar_oportunidad(datos: dict, headers: dict, repo=None) -> tuple[int, dict]:
