@@ -1,6 +1,6 @@
 """Exporta los horarios de negociacion REALES de XM por simbolo (MT5) para verificar master/calendario.py.
 
-Uso (VPS Windows, desde C:\MTB, con la terminal MT5 de XM abierta):  python exportar_sesiones_xm.py
+Uso (VPS Windows, desde C:\\MTB, con la terminal MT5 de XM abierta):  python exportar_sesiones_xm.py
 Escribe sesiones_xm.json: por simbolo y dia de la semana (0=domingo ... 6=sabado), tramos [desde, hasta] en HORA DEL
 SERVIDOR de XM (no UTC). Mandarlo para compararlo con el calendario y marcar cada activo como verificado.
 """
