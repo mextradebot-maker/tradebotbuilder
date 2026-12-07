@@ -4,7 +4,7 @@ El colector de velas NO depende de esto: sigue preguntando a MT5 como siempre. E
 este activo ahora?", "cuando abre / cierra?" y "de que sesion es?". Todo en UTC; las reglas usan la hora local de cada
 plaza (zoneinfo), asi el horario de verano se ajusta solo.
 
-Semana de forex/metales: abre domingo 17:00 Nueva York (primera vela de la sesion de Asia/Sydney) y cierra viernes
+Semana de forex/metales: abre domingo 17:00 Nueva York (primera vela de la semana: sesion de Australia) y cierra viernes
 17:00 Nueva York (ultima vela de la sesion de Nueva York). Cripto: 24/7.
 
 OJO: las reglas de forex, metales y cripto son las convenciones estandar; las de indices, energia y acciones son
@@ -14,11 +14,11 @@ Los festivos de la bolsa de EE. UU. solo cubren acciones; los cierres anticipado
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-NY, LON, BER, TOK = (ZoneInfo(z) for z in ("America/New_York", "Europe/London", "Europe/Berlin", "Asia/Tokyo"))
+NY, LON, BER, TOK, SYD = (ZoneInfo(z) for z in ("America/New_York", "Europe/London", "Europe/Berlin", "Asia/Tokyo", "Australia/Sydney"))
 UTC = timezone.utc
 
 # Sesiones con nombre (hora local de la plaza). Informativas: no cierran ni abren ningun activo por si solas.
-SESIONES = {"Asia": (TOK, time(9), time(18)), "Londres": (LON, time(8), time(17)), "Nueva York": (NY, time(8), time(17))}
+SESIONES = {"Australia": (SYD, time(8), time(17)), "Asia": (TOK, time(9), time(18)), "Londres": (LON, time(8), time(17)), "Nueva York": (NY, time(8), time(17))}
 
 # Festivos de la bolsa de EE. UU. (solo acciones).
 FESTIVOS_EEUU = {date(*d) for d in (
@@ -38,10 +38,10 @@ ACCIONES = ("GOOGL", "NVDA", "META", "WMT")
 SESION_DE = {
     **{s: ["Nueva York"] for s in INDICES_US + ACCIONES + ENERGIA},
     "GER40": ["Londres"], "UK100": ["Londres"], "EURGBP": ["Londres"], "JP225": ["Asia"],
-    "AUDJPY": ["Asia"], "NZDJPY": ["Asia"], "AUDUSD": ["Asia"], "NZDUSD": ["Asia"], "EURJPY": ["Asia", "Londres"],
+    "AUDJPY": ["Australia", "Asia"], "NZDJPY": ["Australia", "Asia"], "AUDUSD": ["Australia", "Asia"], "NZDUSD": ["Australia", "Asia"], "EURJPY": ["Asia", "Londres"],
     "GBPJPY": ["Asia", "Londres"], "CADJPY": ["Asia", "Nueva York"], "USDJPY": ["Asia", "Nueva York"],
     "EURUSD": ["Londres", "Nueva York"], "GBPUSD": ["Londres", "Nueva York"], "USDCHF": ["Londres", "Nueva York"],
-    "USDCAD": ["Nueva York"], "EURAUD": ["Asia", "Londres"], "AUDCAD": ["Asia", "Nueva York"],
+    "USDCAD": ["Nueva York"], "EURAUD": ["Australia", "Londres"], "AUDCAD": ["Australia", "Nueva York"],
     **{s: ["Londres", "Nueva York"] for s in METALES},
     **{s: ["24/7"] for s in CRIPTO},
 }
@@ -142,7 +142,7 @@ def calendario(t: datetime | None = None) -> dict:
         "generado_en": t.isoformat(),
         "sesiones_abiertas": sesiones_abiertas(t),
         "sesiones": {n: {"zona": str(tz), "abre": a.strftime("%H:%M"), "cierra": b.strftime("%H:%M")} for n, (tz, a, b) in SESIONES.items()},
-        "semana_forex": {"abre": "domingo 17:00 Nueva York (primera vela de Asia)", "cierra": "viernes 17:00 Nueva York (ultima vela de Nueva York)"},
+        "semana_forex": {"abre": "domingo 17:00 Nueva York (primera vela: sesion de Australia)", "cierra": "viernes 17:00 Nueva York (ultima vela de Nueva York)"},
         "activos": [estado(s, t) for s in todos()],
         "aviso": "Indices, energia y acciones tienen horarios provisionales (verificado=false) hasta compararlos con los de XM.",
     }
@@ -167,7 +167,7 @@ def demo() -> None:
     assert proximo_cambio("EURUSD", u(2026, 12, 4, 20, 10)) == ("cierra", u(2026, 12, 4, 22, 0))
     assert proximo_cambio("EURUSD", u(2026, 12, 5, 10)) == ("abre", u(2026, 12, 6, 22, 0))
     assert proximo_cambio("BTCUSD", u(2026, 12, 5, 10)) is None
-    assert sesiones_abiertas(u(2026, 12, 7, 15)) == ["Londres", "Nueva York"] and sesiones_abiertas(u(2026, 12, 7, 1)) == ["Asia"]
+    assert sesiones_abiertas(u(2026, 12, 7, 15)) == ["Londres", "Nueva York"] and sesiones_abiertas(u(2026, 12, 7, 1)) == ["Australia", "Asia"] and sesiones_abiertas(u(2026, 12, 6, 22, 5)) == ["Australia"]
     assert sesiones_abiertas(u(2026, 12, 5, 15)) == []
     c = calendario(u(2026, 12, 7, 0, 30))
     assert len(c["activos"]) == 34 and set(todos()) == set(SESION_DE) | set(FOREX) | set(ENERGIA) | set(INDICES_US) | set(ACCIONES) | {"GER40", "UK100", "JP225"} | set(METALES) | set(CRIPTO)
