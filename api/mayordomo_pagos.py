@@ -294,13 +294,13 @@ def procesar_comprar(datos: dict, headers: dict, http=None, sesion=None, ahora=N
         return 400, {"error": "paquete_invalido"}
     p = paq[clave]
     precio = _dec(p["mxn"])
-    panel = _base() + "/alumnos"
+    panel = _base() + "/"  # el panel real es la raiz; Mercado Pago agrega sus propios parametros al regresar
     cuerpo = {
         "items": [{"title": f"Mensajes del Mayordomo MTB: {p['mensajes']}", "quantity": 1,
                    "unit_price": int(precio) if precio == precio.to_integral_value() else float(precio), "currency_id": MONEDA}],
         "external_reference": REF_FORMATO.format(alumno_id=alumno["id"], paquete=clave),
         "notification_url": url,
-        "back_urls": {"success": panel, "pending": panel, "failure": panel},
+        "back_urls": {"success": panel + "?pago=ok", "pending": panel + "?pago=pendiente", "failure": panel + "?pago=error"},
         "auto_return": "approved",
         "payer": {"email": alumno["correo"]},
     }
@@ -707,6 +707,8 @@ def demo() -> None:
         assert cuerpo["items"] == [{"title": "Mensajes del Mayordomo MTB: 100", "quantity": 1, "unit_price": 200, "currency_id": "MXN"}], cuerpo["items"]
         assert cuerpo["payer"] == {"email": "ana@x.com"} and cuerpo["notification_url"] == os.environ["MTB_MAYORDOMO_WEBHOOK_URL"]
         assert cuerpo["auto_return"] == "approved" and all(u.startswith("https://") for u in cuerpo["back_urls"].values())
+        base = os.environ.get("MTB_BASE_URL", "https://mextradebot.com.mx").rstrip("/")
+        assert cuerpo["back_urls"] == {"success": base + "/?pago=ok", "pending": base + "/?pago=pendiente", "failure": base + "/?pago=error"}, cuerpo["back_urls"]
         assert interpretar_pago(pago(external_reference=cuerpo["external_reference"]), PAQ)["alumno_id"] == 482  # lo que enviamos, lo entendemos
         os.environ["MTB_MAYORDOMO_PAQUETES"] = json.dumps({"p10": {"mensajes": 100, "mxn": 199.5}})
         assert http2.posts and procesar_comprar(datos, c, http=http2, sesion=ses)[0] == 200 and http2.posts[-1][1]["items"][0]["unit_price"] == 199.5

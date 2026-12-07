@@ -32,7 +32,7 @@ Servicio `mtb-api-preview`. Agrega solo estas; no borres las que ya tiene.
 | `MTB_MAYORDOMO_WEBHOOK_URL` | `https://<URL-del-laboratorio>/api/v1/mayordomo/pagos` (obligatoriamente https). |
 | `MTB_MAYORDOMO_PAQUETES` | JSON de paquetes, ver abajo. |
 | `MTB_ADMIN_KEY` | clave de la ruta de administrador (ajustes manuales); probablemente ya existe. |
-| `MTB_BASE_URL` | URL del laboratorio; ya existe. A ella regresa el alumno tras pagar (`/alumnos`). |
+| `MTB_BASE_URL` | URL del laboratorio; ya existe. A ella regresa el alumno tras pagar (`/?pago=ok`, `/?pago=pendiente` o `/?pago=error`; Mercado Pago agrega sus propios parámetros). |
 
 Opcionales:
 
