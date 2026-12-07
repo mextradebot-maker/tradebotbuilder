@@ -442,6 +442,13 @@ _SQL = [
     """
     ALTER TABLE master_robots ADD COLUMN IF NOT EXISTS posicion_abierta_en timestamptz
     """,
+    # ultimo latido de cada pieza del VPS (latido.py); el vigilante de mtb-api avisa a Slack si una calla
+    """
+    CREATE TABLE IF NOT EXISTS latidos (
+        pieza    text PRIMARY KEY,
+        visto_en timestamptz NOT NULL DEFAULT now()
+    )
+    """,
 
     # ── Etapa 2: temporalidades canonicas (idempotente: se corre en cada arranque) ──
     # 1) catalogo: 7 canonicas por simbolo con filas viejas, heredando fecha_inicio

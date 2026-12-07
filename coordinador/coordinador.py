@@ -303,6 +303,8 @@ def ciclo() -> None:
                 _evaluar_cuenta(conn, c, kill)
 
         _latido("CICLO_OK", f"{len(cuentas)} cuentas revisadas")
+        from latido import marcar
+        marcar("coordinador")  # vigilante de latidos (solo CICLO_OK: ERROR_CICLO no cuenta como vivo)
         logging.info("=== CICLO DEL COORDINADOR FINALIZADO CON ÉXITO ===")
     except Exception as e:
         _latido("ERROR_CICLO", f"{type(e).__name__}: {e}")

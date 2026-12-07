@@ -116,6 +116,8 @@ def ciclo() -> None:
     finally:
         desconectar()
     print("Motor SMC: ciclo completado")
+    from latido import marcar
+    marcar("motor")  # solo si llego al final: un ciclo roto no cuenta como vivo
 
 
 if __name__ == "__main__":

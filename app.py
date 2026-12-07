@@ -254,6 +254,8 @@ def _segundo_plano(grupo: tuple[int, int] | None = None, solo_refresco: bool = F
         logging.info("backtest largo incremental activo")
     if os.environ.get("DATABASE_URL"):
         _iniciar_conciliacion()
+        import latido
+        latido.iniciar()
     threading.Event().wait()  # los hilos son daemon: el hijo vive mientras ellos trabajan
 
 

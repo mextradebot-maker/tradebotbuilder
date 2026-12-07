@@ -435,6 +435,14 @@ def demo() -> None:
 if __name__ == "__main__":
     demo()
 
+    def _latir():  # mientras el proceso viva, avisa cada 5 min (vigilante de latidos de mtb-api)
+        import time
+        from latido import marcar
+        while True:
+            marcar("servidor_local")
+            time.sleep(300)
+    import threading
+    threading.Thread(target=_latir, name="latido-servidor-local", daemon=True).start()
     puerto = int(os.environ.get("PORT_DEMO_STATUS", PUERTO_DEFAULT))
     print(f"Sirviendo GET {RUTA_DEMO_STATUS} en http://localhost:{puerto} (Ctrl+C para detener)")
     HTTPServer(("0.0.0.0", puerto), Handler).serve_forever()
