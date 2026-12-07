@@ -25,7 +25,7 @@ from api.setups import SWING_LENGTH_POR_TEMPORALIDAD
 def procesar(payload: dict) -> tuple[int, dict]:
     simbolo = payload.get("simbolo")
     if not simbolo:
-        return 400, {"error": f"falta 'simbolo' (uno de {list(SIMBOLOS)} o un instrumento crudo de dukascopy_python.instruments)"}
+        return 400, {"error": f"falta 'simbolo' (uno de {list(SIMBOLOS)})"}
 
     temporalidad = payload.get("temporalidad", "Intraday 1H")
     try:

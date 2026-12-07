@@ -11,7 +11,7 @@ real de la regla 1R/2R que usa el resto del motor (ver backtesting/backtest.py).
 Uso:
   python backtesting/swing_express_bt.py           # test sintetico (rapido, sin red/BD)
   python backtesting/swing_express_bt.py --todos    # backtest real: 34 activos x Swing (S)/(M)
-                                                     # lee Postgres (MTB_VELAS_FUENTE=xm), requiere
+                                                     # lee Postgres (velas XM), requiere
                                                      # DATABASE_URL y el historial XM ya cargado
                                                      # (conectividad/historial_xm.py)
 """
@@ -101,12 +101,8 @@ def reporte_simbolo(ohlc: pd.DataFrame, swing_length: int) -> dict:
 def backtest_todos() -> None:
     """Corre el backtest real contra los 34 activos del catalogo en Swing (S) y (M), leyendo
     velas XM desde el almacen (Postgres). Requiere DATABASE_URL y el historial XM ya cargado."""
-    os.environ.setdefault("MTB_VELAS_FUENTE", "xm")
     from api.catalogo import SIMBOLO_XM
     from conectividad import almacen
-
-    if almacen.FUENTE != "xm":
-        raise RuntimeError("MTB_VELAS_FUENTE debe ser 'xm' para este backtest (ya estaba fijado por otro import)")
 
     fin = datetime.now(timezone.utc)
     print(f"{'simbolo':10} {'serie':6} {'velas':>6} {'ciclos':>6} {'winrate':>8} {'expectativa_r':>14}")

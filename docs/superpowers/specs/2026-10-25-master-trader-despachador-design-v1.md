@@ -30,7 +30,7 @@ Hoy cada bot decide solo, cuando abre su vela, y el Master Trader apenas lo obse
 
 | Pieza | Hoy |
 |---|---|
-| Análisis | `refresco.py` recalcula `smc_snapshot` cuando cierra una vela de cada activo×temporalidad (34 activos; margen de 2 min por la publicación de Dukascopy; pausa de 5 s entre ciclos). |
+| Análisis | `refresco.py` recalcula `smc_snapshot` cuando cierra una vela de cada activo×temporalidad (34 activos; margen de 2 min por la publicación de XM; pausa de 5 s entre ciclos). |
 | Oportunidad | `/api/setups` aplica el motor SMC v2 (R1–R6) y devuelve `setups_confirmados` con dirección, **entrada (orden límite)**, SL y TP. Solo se calcula **cuando alguien pregunta**; no se registra "apareció una oportunidad". |
 | Bot (EA `MexTradeBot_SeguidorSMC` v1.19) | **Consulta él** al abrir cada vela de su temporalidad. Si hay setup, pide permiso y **lotes** a `/api/v1/auth` (regla única `conectividad/riesgo.py`, 2 %) y coloca una orden **límite** con SL/TP. Gestiona breakeven escalonado, trailing, cierre forzado −3 %, expiración (20 velas) y cancelación si toca el TP antes de llenarse. |
 | Licencias | Una licencia = una cuenta MT5; guarda `ultimo_contacto`, `ultima_ip`. **Kill switch** global. |
@@ -68,9 +68,9 @@ Hoy cada bot decide solo, cuando abre su vela, y el Master Trader apenas lo obse
 
 - **Lo verificado:** hoy el catálogo empieza en **15 m**. No hay nada menor a 5 m que quitar; lo único con "5m" en el código es un texto de prueba (`"Scalping 5m"` en el autodiagnóstico de `carga_historica.py`). **No toqué código.**
 - **Regla nueva (propuesta):** el catálogo **no admite** temporalidades menores a 5 m; se deja como validación en `TEMPORALIDADES` para que nadie la agregue por error (1 m queda descartada definitivamente).
-- **Scalping 5 m (propuesta, para observar su efectividad):** agregarlo como **experimental**: nueva fila de catálogo (34 combinaciones más), intervalo de 5 min de Dukascopy, el EA acepta `PERIOD_M5`.
+- **Scalping 5 m (propuesta, para observar su efectividad):** agregarlo como **experimental**: nueva fila de catálogo (34 combinaciones más), intervalo de 5 min de XM, el EA acepta `PERIOD_M5`.
 - **Dos avisos honestos:**
-  1. Con ~2 min de retraso de Dukascopy, el análisis de una vela de 5 m está listo ~2.5 min después de cerrar, es decir, **a la mitad de la vela siguiente**. Las entradas son límite y siguen siendo útiles, pero hay menos margen: la Fase B (colector de velas XM, aún sin desplegar) es lo que lo arregla de verdad.
+  1. Con ~2 min de retraso de XM, el análisis de una vela de 5 m está listo ~2.5 min después de cerrar, es decir, **a la mitad de la vela siguiente**. Las entradas son límite y siguen siendo útiles, pero hay menos margen: la Fase B (colector de velas XM, aún sin desplegar) es lo que lo arregla de verdad.
   2. Carga: +34 refrescos cada 5 min ≈ +34 s de CPU por ciclo *(estimación a ~1 s por combinación, a medir)*.
 - **Decisión (mi propuesta):** agregar 5 m como experimental **después** de la Fase 1, para medir con datos de verdad. Si prefieres que 5 m entre ya, se mueve al principio.
 
@@ -220,7 +220,7 @@ La diferencia entre demo y cuenta propia desaparece (mismo flujo). Quedan dos et
 
 | Tramo | Hoy | Con el diseño |
 |---|---|---|
-| Cierre de vela → snapshot listo | hasta ~2 min (publicación Dukascopy) + ciclo ≤ 5 s | igual; **segundos con el colector XM (Fase B, sin desplegar)** |
+| Cierre de vela → snapshot listo | hasta ~2 min (publicación XM) + ciclo ≤ 5 s | igual; **segundos con el colector XM (Fase B, sin desplegar)** |
 | Snapshot → oportunidad registrada | no se registra | ~1 s |
 | Oportunidad → bot se entera | solo al abrir su vela | ≤ 5 s (promedio ~2.5 s) |
 | Bot → orden colocada | `/auth` + orden ≈ 0.3–1 s | igual |

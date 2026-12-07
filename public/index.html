@@ -310,10 +310,15 @@ function proximaActualizacionTexto(){
   if (!ultimo) { ultimo = new Date(ahora); ultimo.setDate(ultimo.getDate() - 1); ultimo.setHours(13, 0, 0, 0); }
   var hhProximo = String(candidato.getHours()).padStart(2, '0');
   var hhUltimo = String(ultimo.getHours()).padStart(2, '0');
-  return 'Analisis mas reciente: ' + hhUltimo + ':00. El catalogo se actualiza 3 veces al dia (00:00, 08:00 y 13:00). Proxima actualizacion aproximada: ' + hhProximo + ':00. Conecta tu cuenta y opera antes de esa hora para operar con la tendencia vigente.';
+  return 'Analisis mas reciente: ' + hhUltimo + ':00. El analisis se actualiza en cada cierre de vela de cada temporalidad. Conecta tu cuenta y opera antes de esa hora para operar con la tendencia vigente.';
 }
 function nombreRobotLegible(r){ return esc(String(r).replace(/\\_/g, '_')); }
 function badgeActivo(a){
+  var op = window.MTB_OPORT_DET && window.MTB_OPORT_DET[a.simbolo];
+  if (op) {
+    var txt = 'Oportunidad viable &middot; ' + (op.setups.length ? op.setups.map(function(x){ return esc(x.temporalidad) + ' / ' + (x.direccion === 'compra' ? 'Compra' : 'Venta'); }).join(', ') : 'Vela de Medianoche');
+    return '<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold border border-emerald-500/20"><span class="mtb-dot"></span>' + txt + '</span>';
+  }
   if (a.viable) {
     var dirLbl = (a.direccion === 'compra' ? 'Compra' : (a.direccion === 'venta' ? 'Venta' : 'Rango'));
     return '<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold border border-emerald-500/20"><span class="mtb-dot"></span>Recomendado &middot; ' + esc(a.temporalidad_recomendada || a.temporalidad || 'H1') + ' / ' + dirLbl + '</span>';
@@ -401,13 +406,34 @@ function vincularPaginacion(cont, rerenderFn){
 }
 
 
+// Oportunidades primero: en toda lista, lo que tiene setup operable ahora (GET /api/setups-ahora) va arriba
+window.MTB_OPORT = null;
+function mtbOp(f, porSimbolo){ var o = window.MTB_OPORT; return o && ((!porSimbolo && o[f.simbolo + '|' + f.temporalidad]) || (porSimbolo && o[f.simbolo])) ? 0 : 1; }
+function mtbCargarOportunidades(){
+  fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
+    // sin cambios no se vuelve a pintar (no se pierde lo que el usuario esta escribiendo ni su posicion en la lista)
+    var firma = JSON.stringify((d.setups || []).map(function(x){ return [x.simbolo, x.temporalidad, x.direccion, x.entrada, x.stop]; }).concat((d.vela_medianoche || []).map(function(c){ return c.simbolo; })));
+    if (window.MTB_OPORT !== null && window.MTB_OPORT_FIRMA === firma) return;
+    window.MTB_OPORT_FIRMA = firma; mtbResumenState.ahora = d;
+    var s = {}, det = {}, mk = function(k){ return det[k] = det[k] || { setups: [], vela: false }; };
+    (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; mk(x.simbolo).setups.push(x); });
+    (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; mk(c.simbolo).vela = true; });
+    window.MTB_OPORT = s; window.MTB_OPORT_DET = det;
+    if (window.MTB_CATALOGO && window.MTB_FILAS_CATALOGO && window.mtbMejoresPorSimbolo) window.MTB_CATALOGO.activos_todos = window.mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO);
+    ['renderCatalogo', 'renderActivosAnalizados'].forEach(function(n){ if (typeof window[n] === 'function') try { window[n](); } catch (e) {} });
+    if (typeof renderResumen === 'function') try { renderResumen(mtbResumenState.datos); } catch (e) {}
+  }).catch(function(){});
+}
+mtbCargarOportunidades();
+// cada vela nueva trae setups nuevos: se revisa cada minuto mientras la pestana este a la vista
+setInterval(function(){ if (!document.hidden) mtbCargarOportunidades(); }, 60000);
 var MTB_CATALOGO = { robots: [], activos_todos: [] }; // se llena con /api/catalogo (datos reales del motor); vacio = 'sin datos'
 
 function renderCatalogo(){
   var data = window.MTB_CATALOGO;
   var cont = document.getElementById('catalogoContenido');
   if (!cont) return;
-  var viables = (data.activos_todos || []).filter(function(a){ return a.viable; });
+  var viables = data.activos_todos || []; // ya viene filtrado y ordenado: solo activos con oportunidad vigente, primero
   var html = '';
   html += '<h3 class="font-extrabold text-white text-base mb-3">Robots aprobados</h3>';
   if (!data.robots || data.robots.length === 0) {
@@ -417,7 +443,7 @@ function renderCatalogo(){
       return '<div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm"><div class="min-w-0"><div class="font-bold text-white text-sm break-all">' + nombreRobotLegible(r.robot) + '</div><div class="text-xs text-slate-400 mt-1">' + esc(r.simbolo) + ' &middot; ' + esc(r.tipo) + ' &middot; riesgo ' + esc(r.riesgo) + '</div></div><button class="mtb-btn bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition shrink-0" data-ficha-simbolo="' + esc(r.simbolo) + '" data-ficha-temporalidad="' + esc(r.temporalidad || r.tipo || '') + '">Descargar ' + mtbI('down','mtb-ico-i mtb-ico-t') + '</button></div>';
     }).join('') + '</div>';
   }
-  html += '<h3 class="font-extrabold text-white text-base mb-3">Activos monitoreados (' + viables.length + ')</h3>';
+  html += '<h3 class="font-extrabold text-white text-base mb-3">Oportunidades vigentes (' + viables.length + ')</h3>' + (viables.length ? '' : '<p class="text-sm text-slate-400 mb-4">No hay oportunidades vigentes en este momento.</p>');
   html += renderActivosAgrupados('catalogo', viables, function(a){
     return '<div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-sm"><div class="min-w-0"><div class="font-bold text-white text-sm">' + esc(a.simbolo) + '</div><div class="text-xs text-slate-400">' + esc(a.nombre) + '</div></div><button class="mtb-btn bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shrink-0" data-ficha-simbolo="' + esc(a.simbolo) + '" data-ficha-temporalidad="' + esc(a.temporalidad || '') + '">Descargar ↗</button></div>';
   });
@@ -429,8 +455,8 @@ function renderActivosAnalizados(){
   var data = window.MTB_CATALOGO;
   var cont = document.getElementById('activosContenido');
   if (!cont) return;
-  var activos = (data.activos_todos || []).filter(function(a){ return a.viable; });
-  if (activos.length === 0) { cont.innerHTML = '<p class="text-sm text-slate-400">No hay activos con datos suficientes todavía.</p>'; return; }
+  var activos = data.activos_todos || [];
+  if (activos.length === 0) { cont.innerHTML = '<p class="text-sm text-slate-400">No hay oportunidades vigentes en este momento.</p>'; return; }
   cont.innerHTML = renderActivosAgrupados('activos', activos, function(a){
     return '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm space-y-3"><div class="flex items-center justify-between"><div class="font-bold text-white text-base">' + esc(a.simbolo) + '</div>' + badgeActivo(a) + '</div><div class="text-xs text-slate-400">' + esc(a.descripcion_larga || a.nombre) + '</div><div class="flex gap-2 pt-1"><button class="mtb-btn bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition" data-ficha-simbolo="' + esc(a.simbolo) + '" data-ficha-temporalidad="' + esc(a.temporalidad || '') + '">Descarga rápida</button><button class="mtb-btn bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition" data-ficha-simbolo="' + esc(a.simbolo) + '">Personalizar</button></div></div>';
   });
@@ -562,39 +588,53 @@ function mostrarResultadoValidacion(resEl, data){
 function renderQuantConnectLeanBacktester(containerId) {
   var cont = document.getElementById(containerId);
   if (!cont) return;
-  var st = window.mtbBtState = window.mtbBtState || { q: '', ver: 'todos', max: 40 };
+  var st = window.mtbBtState = window.mtbBtState || { q: '', ver: 'todos', tf: 'todas', max: 40 };
   var filas = window.MTB_FILAS_CATALOGO;
   if (!Array.isArray(filas)) {
     cont.innerHTML = '<p class="text-sm text-slate-400">Cargando resultados del motor...</p>';
     fetch('/api/catalogo', { credentials: 'same-origin', cache: 'no-store' })
       .then(function(r){ return r.json(); })
-      .then(function(d){ window.MTB_FILAS_CATALOGO = Array.isArray(d.activos_todos) ? d.activos_todos : []; renderQuantConnectLeanBacktester(containerId); })
+      .then(function(d){ window.MTB_FILAS_CATALOGO = Array.isArray(d.activos_todos) ? d.activos_todos.filter(function(f){ return f.aplica !== false; }) : []; renderQuantConnectLeanBacktester(containerId); })
       .catch(function(){ cont.innerHTML = '<p class="text-sm text-rose-400">No se pudieron cargar los resultados. Intenta de nuevo en unos minutos.</p>'; });
     return;
   }
   var q = st.q.toUpperCase().trim();
   var lista = filas.filter(function(f){
-    return (!q || String(f.simbolo).toUpperCase().indexOf(q) !== -1) && (st.ver === 'todos' || f.veredicto === st.ver);
-  }).sort(function(a, b){ var o = { 'RECOMENDABLE': 0, 'NO RECOMENDABLE': 1, 'INSUFICIENTE': 2 }; var d = (o[a.veredicto] || 0) - (o[b.veredicto] || 0); if (d) return d; return a.veredicto === 'RECOMENDABLE' ? (b.expectativa_r || 0) - (a.expectativa_r || 0) : (b.n_setups || 0) - (a.n_setups || 0); });
+    return (window.MTB_OPORT === null || mtbOp(f) === 0) && (!q || String(f.simbolo).toUpperCase().indexOf(q) !== -1) && (st.ver === 'todos' || f.veredicto === st.ver) && (st.tf === 'todas' || f.temporalidad === st.tf);
+  }).sort(function(a, b){ var dop = mtbOp(a) - mtbOp(b); if (dop) return dop; var o = { 'RECOMENDABLE': 0, 'NO RECOMENDABLE': 1, 'INSUFICIENTE': 2, 'NO VALIDA': 3 }; var d = (o[a.veredicto] || 0) - (o[b.veredicto] || 0); if (d) return d; return a.veredicto === 'RECOMENDABLE' ? (b.expectativa_r || 0) - (a.expectativa_r || 0) : (b.n_setups || 0) - (a.n_setups || 0); });
   var pct = function(x){ return x == null ? '—' : Math.round(x * 100) + '%'; };
   var r2 = function(x){ return x == null ? '—' : (x > 0 ? '+' : '') + Number(x).toFixed(2) + 'R'; };
-  var color = { 'RECOMENDABLE': 'text-emerald-400', 'NO RECOMENDABLE': 'text-rose-400', 'INSUFICIENTE': 'text-slate-400' };
-  var lab = { 'RECOMENDABLE': 'EXPECTATIVA POSITIVA', 'NO RECOMENDABLE': 'EXPECTATIVA NEGATIVA', 'INSUFICIENTE': 'MUESTRA INSUFICIENTE' };
+  var color = { 'RECOMENDABLE': 'text-emerald-400', 'NO RECOMENDABLE': 'text-rose-400', 'INSUFICIENTE': 'text-slate-400', 'NO VALIDA': 'text-rose-400' };
+  var lab = { 'RECOMENDABLE': 'EXPECTATIVA POSITIVA', 'NO RECOMENDABLE': 'EXPECTATIVA NEGATIVA', 'INSUFICIENTE': 'MUESTRA INSUFICIENTE', 'NO VALIDA': 'ESTRATEGIA NO VÁLIDA PARA ESTA TEMPORALIDAD' };
   var opts = ['todos', 'RECOMENDABLE', 'NO RECOMENDABLE', 'INSUFICIENTE'].map(function(v){
     return '<option value="' + v + '"' + (st.ver === v ? ' selected' : '') + '>' + (v === 'todos' ? 'Todos los resultados' : lab[v]) + '</option>';
   }).join('');
+  var V = window.MTB_VALIDACION;
+  if (V === undefined) { window.MTB_VALIDACION = null; fetch('/validacion-smc.json', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ window.MTB_VALIDACION = d; if (d) renderQuantConnectLeanBacktester(containerId); }).catch(function(){}); }
+  var valHtml = '';
+  if (V && Array.isArray(V.filas)) {
+    var rr = function(x){ return x == null ? '—' : (x > 0 ? '+' : '') + Number(x).toFixed(2) + 'R'; };
+    var celda = function(b){ return '<td class="p-2.5 text-right">' + b.ops + '</td><td class="p-2.5 text-right">' + (b.acierto == null ? '—' : Math.round(b.acierto * 100) + '%') + '</td><td class="p-2.5 text-right font-bold ' + (b.r_op > 0 ? 'text-emerald-400' : 'text-rose-400') + '">' + rr(b.r_op) + '</td>'; };
+    valHtml = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5"><h3 class="font-extrabold text-white text-lg">Validación de la estrategia SMC / Estructural por temporalidad</h3>' +
+      '<p class="text-xs text-slate-400 mt-1">Setups del motor simulados con velas de XM, ' + esc(V.fuente) + ' (' + esc(V.fecha) + '). R neto por operación, descontando un costo supuesto de ' + V.costo_pct + '% del precio. "Como opera el robot" = Diario entra a mercado al confirmarse el setup (con el stop y take profit del motor); Swing, orden límite en la entrada del setup; Swing sin stop (solo sale por el take profit, aguanta el drawdown; solo compras) y Diario con stop y escalera de breakeven; las posiciones que siguen abiertas cuentan a precio de mercado; "a mercado" = entrada al conocerse el setup, con el mismo stop y take profit y sin escalera de breakeven (comparación; solo Diario opera así). Resultados pasados no garantizan resultados futuros.</p>' +
+      '<div class="overflow-x-auto mt-3"><table class="w-full text-xs text-left text-slate-300"><thead class="text-[11px] uppercase bg-slate-950 text-slate-400"><tr><th class="p-2.5">Temporalidad</th><th class="p-2.5 text-right">Setups</th><th class="p-2.5 text-right">Ops. como opera el robot</th><th class="p-2.5 text-right">Acierto</th><th class="p-2.5 text-right">R/op</th><th class="p-2.5 text-right">Ops. a mercado</th><th class="p-2.5 text-right">Acierto</th><th class="p-2.5 text-right">R/op</th><th class="p-2.5">Veredicto</th></tr></thead><tbody class="divide-y divide-slate-800">' +
+      V.filas.filter(function(f){ return f.valida; }).map(function(f){ return '<tr><td class="p-2.5 font-bold text-white">' + esc(f.temporalidad) + '</td><td class="p-2.5 text-right">' + f.setups + '</td>' + celda(f.robot) + celda(f.mercado) +
+        '<td class="p-2.5 font-bold ' + (f.valida ? 'text-emerald-400' : 'text-rose-400') + '">' + (f.valida ? 'Válida' + (f.muestra_limitada ? ' (muestra limitada)' : '') : 'ESTRATEGIA NO VÁLIDA PARA ESTA TEMPORALIDAD') + '</td></tr>'; }).join('') +
+      '</tbody></table></div><p class="text-xs text-slate-400 mt-3">No se ofrecen las temporalidades de 15 min, 30 min, 1 h ni 4 h: en esta misma validación no mostraron ventaja (resultado negativo después de costos). Resultados pasados no garantizan resultados futuros.</p></div>';
+  }
   var filasHtml = lista.slice(0, st.max).map(function(f){
     return '<tr><td class="p-2.5 font-bold text-white">' + esc(f.simbolo) + '</td><td class="p-2.5">' + esc(f.temporalidad) + '</td>' +
       '<td class="p-2.5 text-right">' + (f.n_setups || 0) + '</td><td class="p-2.5 text-right">' + pct(f.winrate) + '</td>' +
       '<td class="p-2.5 text-right">' + r2(f.expectativa_r) + '</td><td class="p-2.5 text-right">' + r2(f.r_total) + '</td>' +
-      '<td class="p-2.5 font-bold ' + (color[f.veredicto] || '') + '">' + esc(lab[f.veredicto] || f.veredicto) + '</td>' +
+      '<td class="p-2.5 font-bold ' + (color[f.veredicto] || '') + '">' + esc(f.veredicto === 'INSUFICIENTE' && f.aplica === true ? 'TEMPORALIDAD VÁLIDA · MUESTRA POR ACTIVO INSUFICIENTE' : (lab[f.veredicto] || f.veredicto)) + '</td>' +
       '<td class="p-2.5"><button type="button" class="mtb-btn bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition" data-ficha-simbolo="' + esc(f.simbolo) + '" data-ficha-temporalidad="' + esc(f.temporalidad) + '">Ficha</button></td></tr>';
   }).join('');
-  cont.innerHTML = '<div class="space-y-4">' +
+  cont.innerHTML = '<div class="space-y-4">' + valHtml +
     '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5"><h3 class="font-extrabold text-white text-lg">Resultados históricos del Motor SMC</h3>' +
-    '<p class="text-xs text-slate-400 mt-1">Backtest real por activo y temporalidad (' + filas.length + ' combinaciones). R = resultado respecto al riesgo inicial. Con menos de 20 setups la muestra es insuficiente. La etiqueta describe únicamente el resultado histórico de la simulación; no es una recomendación de operar ni asesoría de inversión. Los resultados pasados no garantizan resultados futuros; operar implica riesgo de pérdida.</p></div>' +
+    '<p class="text-xs text-slate-400 mt-1">Backtest real por activo y temporalidad (' + filas.length + ' combinaciones). R = resultado respecto al riesgo inicial. Con menos de 10 setups la muestra de un activo no alcanza para juzgarlo solo: en Diario y Swing la validez se mide por temporalidad, con los 34 activos juntos (cuadro de arriba), y un activo con pocos setups hereda el veredicto del conjunto cuando este reúne 30 o más setups con expectativa positiva. La etiqueta describe únicamente el resultado histórico de la simulación; no es una recomendación de operar ni asesoría de inversión. Los resultados pasados no garantizan resultados futuros; operar implica riesgo de pérdida.</p></div>' +
     '<div class="flex flex-wrap gap-2"><input id="btBusca" type="text" value="' + esc(st.q) + '" placeholder="Buscar símbolo (ej. XAUUSD)" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2 font-mono" />' +
-    '<select id="btVer" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2">' + opts + '</select></div>' +
+    '<select id="btVer" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2">' + opts + '</select>' +
+    '<select id="btTf" class="bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2">' + ['todas', 'Scalping 15m', 'Intraday 1H', 'Intraday 4H', 'Intraday D', 'Swing (S)', 'Swing (M)'].map(function(v){ return '<option value="' + v + '"' + (st.tf === v ? ' selected' : '') + '>' + (v === 'todas' ? 'Todas las temporalidades' : v) + '</option>'; }).join('') + '</select></div>' +
     '<div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-300"><thead class="text-[11px] uppercase bg-slate-950 text-slate-400"><tr>' +
     '<th class="p-2.5">Activo</th><th class="p-2.5">Temporalidad</th><th class="p-2.5 text-right">Setups</th><th class="p-2.5 text-right">Acierto</th><th class="p-2.5 text-right">Expectativa</th><th class="p-2.5 text-right">R total</th><th class="p-2.5">Resultado histórico</th><th class="p-2.5"></th></tr></thead>' +
     '<tbody class="divide-y divide-slate-800/80 font-mono">' + (filasHtml || '<tr><td colspan="8" class="p-4 text-center text-slate-500">Sin resultados.</td></tr>') + '</tbody></table></div>' +
@@ -603,6 +643,7 @@ function renderQuantConnectLeanBacktester(containerId) {
   var i = document.getElementById('btBusca');
   i.oninput = function(){ st.q = i.value; st.max = 40; renderQuantConnectLeanBacktester(containerId); var n = document.getElementById('btBusca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   document.getElementById('btVer').onchange = function(e){ st.ver = e.target.value; st.max = 40; renderQuantConnectLeanBacktester(containerId); };
+  document.getElementById('btTf').onchange = function(e){ st.tf = e.target.value; st.max = 40; renderQuantConnectLeanBacktester(containerId); };
   var m = document.getElementById('btMas');
   if (m) m.onclick = function(){ st.max += 40; renderQuantConnectLeanBacktester(containerId); };
 }
@@ -643,8 +684,10 @@ function rankClass(r){
   return 'plain';
 }
 function verdictBadgeHtml(v){
-  if (v === 'RECOMENDABLE' || v === 'recomendable') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
-  if (v === 'NO_RECOMENDABLE' || v === 'no_recomendable') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  v = String(v || '').toUpperCase().replace(/_/g, ' ');
+  if (v === 'RECOMENDABLE') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
+  if (v === 'NO RECOMENDABLE') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  if (v === 'NO VALIDA') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'No válida para esta temporalidad</span>';
   return '<span class="mtb-verdict v-insuf">' + mtbI('alert') + 'Pocas señales históricas</span>';
 }
 function tarjetaResumenHtml(a){
@@ -656,10 +699,14 @@ function tarjetaResumenHtml(a){
   var rTot = (a.r_total != null) ? (String(a.r_total).includes('R') ? esc(a.r_total) : esc(a.r_total) + 'R') : 'N/D';
   var setups = (a.n_setups != null) ? esc(a.n_setups) + ' setups' : '0 setups';
   var desc = esc(a.descripcion_larga || 'Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días.');
-  var verd = verdictBadgeHtml(a.veredicto || 'INSUFICIENTE');
+  var opd = window.MTB_OPORT_DET && window.MTB_OPORT_DET[a.simbolo];
+  var verd = opd ? '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Oportunidades viables</span>' : verdictBadgeHtml(a.veredicto || 'INSUFICIENTE');
+  // temporalidades validas con setup vigente: cada una abre su descarga; la tarjeta entera abre la primera
+  var chipsOp = opd ? '<div class="flex flex-wrap gap-2 pt-2">' + (opd.setups.length ? opd.setups.map(function(x){ return '<button type="button" class="mtb-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 border border-emerald-500/30" data-ficha-simbolo="' + sim + '" data-ficha-temporalidad="' + esc(x.temporalidad) + '">' + esc(x.temporalidad) + ' / ' + (x.direccion === 'compra' ? 'Compra' : 'Venta') + ' &middot; entrada ' + x.entrada + ' &middot; stop ' + x.stop + '</button>'; }).join('') : '<span class="text-xs font-bold text-emerald-600">Vela de Medianoche: candidato de hoy</span>') + '</div>' : '';
+  var cardAttr = opd ? ' style="border-color:#10b981;box-shadow:0 0 0 1px #10b98166;cursor:pointer" data-ficha-simbolo="' + sim + '" data-ficha-temporalidad="' + esc(opd.setups.length ? opd.setups[0].temporalidad : (a.temporalidad || '')) + '"' : '';
   var chipRiesgo = a.riesgo ? riesgoChip(a.riesgo) : '';
 
-  return '<div class="mtb-asset-card">' +
+  return '<div class="mtb-asset-card"' + cardAttr + '>' +
     '<div class="mtb-card-top">' +
       '<div class="mtb-symbol-block">' +
         rankBadge +
@@ -680,7 +727,7 @@ function tarjetaResumenHtml(a){
     '<div class="mtb-card-foot">' +
       '<span class="text-xs text-slate-400">Resultado histórico automatizado</span>' +
       verd +
-    '</div>' +
+    '</div>' + chipsOp +
     '<div class="flex gap-2 pt-2 border-t border-slate-100 mt-1">' +
       '<button type="button" class="mtb-btn flex-1 bg-green-500 hover:bg-green-600 text-white text-xs font-bold py-2 rounded-lg" data-ficha-simbolo="' + sim + '" data-ficha-temporalidad="' + esc(a.temporalidad || '') + '">' + mtbI('zap') + 'Descarga rápida</button>' +
       '<button type="button" class="mtb-btn flex-1 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-2 rounded-lg" data-ficha-simbolo="' + sim + '">' + mtbI('sliders') + 'Personalizar</button>' +
@@ -726,10 +773,11 @@ function renderResumen(data){
     '<span class="text-xs text-slate-400 font-mono pr-2"><span class="mtb-dot mtb-dot-ok"></span>VPS Conectado</span>' +
   '</div>';
 
+  html += mtbSetupsAhora();
   if (modo === 'general') {
     // 1. VISTA GENERAL: resultados reales del backtest
-    var bt = mtbResumenBacktest();
-    html += bt.kpis;
+    // solo oportunidades: el historial del backtest ya no se presenta (la seccion de setups va arriba, en todas las vistas)
+    var bt = { detalle: '' };
 
     // Fila 2: Accesos Directos (3 Cards)
     html += '<div class="mb-6">' +
@@ -768,9 +816,9 @@ function renderResumen(data){
     var rawList = (data && data.tarjetas && data.tarjetas.length) ? data.tarjetas : (window.MTB_CATALOGO ? window.MTB_CATALOGO.activos_todos : []);
     
     var catFiltro = mtbResumenState.categoriaTarjetas || 'TODOS';
-    var list = rawList;
+    var list = rawList.filter(function(a){ return window.MTB_OPORT === null || mtbOp(a, true) === 0; });
     if (catFiltro !== 'TODOS') {
-      list = rawList.filter(function(a){ return String(a.grupo||'').toUpperCase() === catFiltro; });
+      list = list.filter(function(a){ return String(a.grupo||'').toUpperCase() === catFiltro; });
     }
 
     var pag = mtbResumenState.paginaTarjetas || 1;
@@ -854,9 +902,21 @@ function cargarResultadosBacktest(){
   mtbResumenState.backtest = 'cargando';
   fetch('/api/catalogo')
     .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function(d){ mtbResumenState.backtest = (d && d.activos_todos) || []; })
+    .then(function(d){ mtbResumenState.backtest = ((d && d.activos_todos) || []).filter(function(f){ return f.aplica !== false; }); })
     .catch(function(){ mtbResumenState.backtest = 'error'; })
     .then(function(){ if ((mtbResumenState.modoVista || 'general') === 'general') renderResumen(mtbResumenState.datos); });
+}
+// Setups operables hoy (GET /api/setups-ahora): solo Diario y Swing; lo intradia no se presenta como oportunidad
+function mtbSetupsAhora(){
+  var a = mtbResumenState.ahora;
+  if (!a) { mtbResumenState.ahora = 'cargando'; fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){ mtbResumenState.ahora = d; }).catch(function(){ mtbResumenState.ahora = 'error'; }).then(function(){ if ((mtbResumenState.modoVista || 'general') === 'general') renderResumen(mtbResumenState.datos); }); a = 'cargando'; }
+  var caja = function(cuerpo){ return '<div class="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-3 mb-6"><h2 class="text-base font-extrabold text-slate-800">Setups disponibles ahora</h2>' + cuerpo + '</div>'; };
+  if (a === 'cargando') return caja('<p class="text-slate-400 text-sm">Cargando...</p>');
+  if (a === 'error') return caja('<p class="text-sm text-rose-500">No se pudieron cargar los setups.</p>');
+  var fila = function(s){ var compra = s.direccion === 'compra'; return '<tr><td class="py-2 pr-2 font-bold text-slate-800">' + esc(s.simbolo) + '</td><td class="py-2 px-2">' + esc(s.temporalidad) + '</td><td class="py-2 px-2 font-bold ' + (compra ? 'text-emerald-600' : 'text-rose-600') + '">' + esc(s.direccion) + '</td><td class="py-2 px-2 text-right font-mono">' + s.entrada + '</td><td class="py-2 px-2 text-right font-mono">' + s.stop + '</td><td class="py-2 px-2 text-right font-mono">' + (s.tp == null ? '-' : s.tp) + '</td><td class="py-2 pl-2 text-right font-mono">' + (s.distancia_pct == null ? '-' : s.distancia_pct + '%') + '</td></tr>'; };
+  var tabla = a.setups.length ? '<div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-600"><thead class="text-[11px] uppercase text-slate-400 border-b border-slate-200"><tr><th class="py-2 pr-2">Activo</th><th class="py-2 px-2">Temporalidad</th><th class="py-2 px-2">Dirección</th><th class="py-2 px-2 text-right">Entrada</th><th class="py-2 px-2 text-right">Stop</th><th class="py-2 px-2 text-right">Objetivo</th><th class="py-2 pl-2 text-right">Distancia al precio</th></tr></thead><tbody class="divide-y divide-slate-100">' + a.setups.map(fila).join('') + '</tbody></table></div>' : '<p class="text-sm text-slate-500">No hay setups de Diario o Swing con entrada vigente en este momento.</p>';
+  var vm = a.vela_medianoche && a.vela_medianoche.length ? '<p class="text-xs text-slate-600"><strong>Vela de Medianoche, candidatos de hoy:</strong> ' + a.vela_medianoche.map(function(c){ return esc(c.simbolo) + ' (nivel ' + c.nivel_pdh + ')'; }).join(', ') + '</p>' : '';
+  return caja(tabla + vm +'<p class="text-[11px] text-slate-400">' + esc(a.aviso) + '</p>');
 }
 function mtbResumenBacktest(){
   var filas = mtbResumenState.backtest;
@@ -875,7 +935,7 @@ function mtbResumenBacktest(){
   var caja = function(titulo, valor, nota, clase){ return '<div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-1.5"><div class="text-xs font-bold text-slate-400 uppercase tracking-wide">' + titulo + '</div><div class="text-2xl font-extrabold font-mono tracking-tight ' + (clase || 'text-slate-800') + '">' + valor + '</div><div class="text-xs text-slate-500">' + nota + '</div></div>'; };
   var kpis = '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
     caja('Activos analizados', Object.keys(simbolos).length, medidas.length + ' de ' + filas.length + ' combinaciones activo &middot; estrategia con backtest') +
-    caja('Expectativa positiva', viables.length, 'Al menos 20 setups y expectativa positiva', viables.length ? 'text-emerald-600' : 'text-slate-800') +
+    caja('Expectativa positiva', viables.length, 'Expectativa positiva propia (10+ setups) o respaldada por el conjunto', viables.length ? 'text-emerald-600' : 'text-slate-800') +
     caja('Acierto del backtest', setups ? pct(ganadas / setups) : '-', setups.toLocaleString('es-MX') + ' setups probados en el historico') +
     caja('Expectativa promedio', setups ? fmtR(rTotal / setups) : '-', 'Por operacion, arriesgando 1R &middot; R total ' + fmtR(rTotal), setups ? color(rTotal) : '') +
   '</div>';
@@ -884,15 +944,15 @@ function mtbResumenBacktest(){
   filas.forEach(function(f){ var e = porEstr[f.temporalidad] = porEstr[f.temporalidad] || { n: 0, gan: 0, r: 0, activos: 0, viables: 0 }; if (f.n_setups > 0) { e.n += f.n_setups; e.gan += f.n_setups * (f.winrate || 0); e.r += f.r_total || 0; e.activos++; } if (f.viable) e.viables++; });
   var estrategias = Object.keys(porEstr).sort(function(a, b){ return (orden.indexOf(a) + 99) % 99 - (orden.indexOf(b) + 99) % 99; });
   var tabla = '<div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-600"><thead class="text-[11px] uppercase text-slate-400 border-b border-slate-200"><tr><th class="py-2 pr-2">Estrategia</th><th class="py-2 px-2 text-right">Activos</th><th class="py-2 px-2 text-right">Setups</th><th class="py-2 px-2 text-right">Acierto</th><th class="py-2 px-2 text-right">Expectativa</th><th class="py-2 pl-2 text-right">Con expectativa positiva</th></tr></thead><tbody class="divide-y divide-slate-100">' +
-    estrategias.map(function(t){ var e = porEstr[t]; return '<tr><td class="py-2 pr-2 font-semibold text-slate-800">' + esc(t) + '</td><td class="py-2 px-2 text-right font-mono">' + e.activos + '</td><td class="py-2 px-2 text-right font-mono">' + e.n + '</td><td class="py-2 px-2 text-right font-mono">' + (e.n ? pct(e.gan / e.n) : '-') + '</td><td class="py-2 px-2 text-right font-mono font-bold ' + (e.n ? color(e.r) : '') + '">' + (e.n ? fmtR(e.r / e.n) : '-') + '</td><td class="py-2 pl-2 text-right font-mono">' + e.viables + '</td></tr>'; }).join('') + '</tbody></table></div>';
-  var top = medidas.filter(function(f){ return f.n_setups >= 10; }).sort(function(a, b){ return (b.viable - a.viable) || ((b.expectativa_r || 0) - (a.expectativa_r || 0)); }).slice(0, 6);
-  var badge = function(f){ return f.viable ? '<span class="mtb-badge" style="background:var(--viable-bg);color:var(--viable)">Exp. positiva</span>' : (f.n_setups < 20 ? '<span class="mtb-badge" style="background:var(--no-viable-bg);color:var(--no-viable)">Pocas señales</span>' : '<span class="mtb-badge" style="background:var(--perdida-bg);color:var(--perdida)">Exp. negativa</span>'); };
-  var lista = top.length ? '<div class="space-y-3">' + top.map(function(f){ return '<div class="flex items-start justify-between gap-3"><div><p class="font-bold text-slate-800">' + esc(f.simbolo) + ' &middot; ' + esc(f.temporalidad) + '</p><p class="text-[11px] text-slate-400 mt-0.5">' + f.n_setups + ' setups &middot; acierto ' + pct(f.winrate || 0) + ' &middot; ' + fmtR(f.expectativa_r || 0) + '</p></div>' + badge(f) + '</div>'; }).join('') + '</div>' : '<p class="text-slate-400">Todavia no hay activos con al menos 10 setups en el backtest.</p>';
+    estrategias.map(function(t){ var e = porEstr[t]; return '<tr><td class="py-2 pr-2 font-semibold text-slate-800">' + esc(t) + (['Scalping 15m', 'Scalping 30m', 'Intraday 1H', 'Intraday 4H'].indexOf(t) !== -1 ? ' <span style="color:var(--perdida);font-weight:600">· no válida</span>' : '') + '</td><td class="py-2 px-2 text-right font-mono">' + e.activos + '</td><td class="py-2 px-2 text-right font-mono">' + e.n + '</td><td class="py-2 px-2 text-right font-mono">' + (e.n ? pct(e.gan / e.n) : '-') + '</td><td class="py-2 px-2 text-right font-mono font-bold ' + (e.n ? color(e.r) : '') + '">' + (e.n ? fmtR(e.r / e.n) : '-') + '</td><td class="py-2 pl-2 text-right font-mono">' + e.viables + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  var top = medidas.filter(function(f){ return f.n_setups >= 10 && f.aplica !== false; }).sort(function(a, b){ return (mtbOp(a) - mtbOp(b)) || (b.viable - a.viable) || ((b.expectativa_r || 0) - (a.expectativa_r || 0)); }).slice(0, 6);
+  var badge = function(f){ return f.aplica === false ? '<span class="mtb-badge" style="background:var(--perdida-bg);color:var(--perdida)">No válida para esta temporalidad</span>' : f.viable ? '<span class="mtb-badge" style="background:var(--viable-bg);color:var(--viable)">Exp. positiva</span>' : (f.n_setups < 20 ? '<span class="mtb-badge" style="background:var(--no-viable-bg);color:var(--no-viable)">Pocas señales</span>' : '<span class="mtb-badge" style="background:var(--perdida-bg);color:var(--perdida)">Exp. negativa</span>'); };
+  var lista = top.length ? '<div class="space-y-3">' + top.map(function(f){ return '<div class="flex items-start justify-between gap-3"><div><p class="font-bold text-slate-800">' + esc(f.simbolo) + ' &middot; ' + esc(f.temporalidad) + '</p><p class="text-[11px] text-slate-400 mt-0.5">' + f.n_setups + ' setups &middot; acierto ' + pct(f.winrate || 0) + ' &middot; ' + fmtR(f.expectativa_r || 0) + '</p></div>' + badge(f) + '</div>'; }).join('') + '</div>' : '<p class="text-slate-400">Ningun activo tiene al menos 10 setups en Diario o Swing, las unicas temporalidades con respaldo.</p>';
   var detalle = '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
-    '<div class="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4"><h2 class="text-base font-extrabold text-slate-800">' + mtbI('chart') + 'Resultado histórico por estrategia</h2>' + tabla + '<p class="text-[11px] text-slate-400">Resultados del backtest del motor SMC sobre el historico de cada activo. Rendimientos pasados no garantizan resultados futuros.</p></div>' +
-    '<div class="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4 text-xs"><h2 class="text-base font-extrabold text-slate-800">' + mtbI('trophy') + 'Mejores activos</h2>' + lista + '</div>' +
+    '<div class="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4"><h2 class="text-base font-extrabold text-slate-800">' + mtbI('chart') + 'Resultado histórico por estrategia</h2>' + tabla + '<p class="text-[11px] text-slate-400">Resultados del backtest del motor SMC sobre el historico de cada activo. Rendimientos pasados no garantizan resultados futuros.</p><p class="text-[11px] font-semibold" style="color:var(--perdida)">Aviso: 15 min, 30 min, 1 h y 4 h no aplican para esta estrategia. En las pruebas con velas de XM no mostraron ventaja (resultado negativo después de costos); solo Diario y Swing tienen respaldo histórico.</p></div>' +
+    '<div class="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4 text-xs"><h2 class="text-base font-extrabold text-slate-800">' + mtbI('trophy') + 'Mejor resultado histórico</h2><p class="text-[11px] text-slate-400">Solo Diario y Swing. Es historial del backtest, no setups disponibles ahora.</p>' + lista + '</div>' +
   '</div>';
-  return { kpis: kpis, detalle: detalle };
+  return { kpis: mtbSetupsAhora() + kpis, detalle: detalle };
 }
 // Operacion en vivo de las cuentas demo del Master Trader, sin numero de cuenta (GET /api/v1/operacion-en-vivo)
 function cargarOperacionVivo(){
@@ -1017,8 +1077,9 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     Acciones: [['GOOGL','Alphabet / Google'],['NVDA','NVIDIA'],['META','Meta Platforms'],['WMT','Walmart']]
   };
   const universe = Object.entries(groups).flatMap(([group,items])=>items.map(([symbol,name])=>({symbol,name,group})));
-  const periods = [['Scalping 15m','M15'],['Scalping 30m','M30'],['Intraday 1H','H1'],['Intraday 4H','H4'],['Intraday D','D1'],['Swing (S)','W1'],['Swing (M)','MN1']];
-  let market = new Map(), marketState='idle', marketPromise=null, selected=null, category='Todos', search='', activePage='catalogoTop', activePeriod='Intraday 1H', initialized=false, catEstrategiasVista='lista';
+  // solo las temporalidades con respaldo historico (Diario y Swing); 15m, 30m, 1H y 4H no se listan
+  const periods = [['Intraday D','D1'],['Swing (S)','W1'],['Swing (M)','MN1']];
+  let market = new Map(), marketState='idle', marketPromise=null, selected=null, category='Todos', search='', activePage='catalogoTop', activePeriod='Intraday D', initialized=false, catEstrategiasVista='lista';
   const titles = {catalogoTop:'Catálogo de activos',catalogoEstrategias:'Catálogo de estrategias',resumen:'Resumen',botsProduccion:'Bots en operación',master:'Master Trader',backtester:'Backtester',analisis:'Análisis técnico',validaciones:'Mis validaciones',constructor:'Constructor de bots',calendario:'Calendario económico',conexionXm:'Conexión XM',ficha:'Ficha del activo'};
   const el=id=>document.getElementById(id);
   const escape=window.esc;
@@ -1075,11 +1136,13 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     for(const f of filas){
       const a=known(String(f.simbolo||'').toUpperCase());if(!a)continue;
       const fila={...f,nombre:a.name,grupo:a.group},prev=mejor.get(a.symbol);
-      const gana=!prev||(fila.viable&&(!prev.viable||fila.expectativa_r>prev.expectativa_r))||(!fila.viable&&!prev.viable&&fila.n_setups>prev.n_setups);
+      const op=mtbOp(f)===0,opPrev=!!prev&&mtbOp(prev)===0; // la ficha es de la temporalidad con oportunidad, no de la de mejor historial
+      const gana=!prev||(op&&!opPrev)||(op===opPrev&&((fila.viable&&(!prev.viable||fila.expectativa_r>prev.expectativa_r))||(!fila.viable&&!prev.viable&&fila.n_setups>prev.n_setups)));
       if(gana)mejor.set(a.symbol,fila);
     }
-    return [...mejor.values()];
+    return [...mejor.values()].filter(a=>window.MTB_OPORT===null||mtbOp(a,true)===0);
   }
+  window.mtbMejoresPorSimbolo=mejoresPorSimbolo;
   async function request(url,options={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),18000);try{const response=await fetch(url,{...options,signal:controller.signal});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(data?.error)throw new Error(data.error);return data;}finally{clearTimeout(timeout);}}
   async function loadMarket(force=false){
     if(marketPromise)return marketPromise;
@@ -1087,7 +1150,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     marketState='loading';refreshMarketView();
     marketPromise=request('/api/catalogo')
       .then(data=>{
-        const filas=Array.isArray(data?.activos_todos)?data.activos_todos:[];
+        const filas=Array.isArray(data?.activos_todos)?data.activos_todos.filter(f=>f.aplica!==false):[];
         window.MTB_FILAS_CATALOGO=filas; // todas las filas simbolo x temporalidad (la ficha de descarga las usa via market)
         window.MTB_FILAS_VELA_MEDIANOCHE=Array.isArray(data?.vela_medianoche_todos)?data.vela_medianoche_todos:[];
         window.MTB_CATALOGO={robots:data?.robots||[],activos_todos:mejoresPorSimbolo(filas)};
@@ -1111,7 +1174,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     if(catEstrategiasVista==='velaMedianoche'){renderVelaMedianoche(host);return;}
     const n=swingExpressFilas().length;
     const nvm=(window.MTB_FILAS_VELA_MEDIANOCHE||[]).length;
-    host.innerHTML=`<p class="ag-eyebrow">CATÁLOGO DE ESTRATEGIAS</p><h2 class="ag-title">Elige cómo quieres operar.</h2><p class="ag-muted">Cada estrategia es un ángulo distinto sobre el mismo catálogo de activos — solo muestra los que, ahora mismo, cumplen su condición de entrada. La lista se actualiza con cada refresco, igual que Catálogo de activos.</p><div class="strat-grid"><div class="strat-card" data-ag="abrir-estructural"><div class="ag-row"><span class="ag-symbol" style="font-size:16px">Estructural</span></div><p class="ag-muted" style="margin:10px 0 16px">Entra en cambios de tendencia confirmados por el motor SMC (reversión y continuación), con stop loss y take profit calculados por zona de Order Block / FVG.</p><div class="ag-row" style="font-size:11px;color:var(--mt-muted)"><span>5 temporalidades</span><span>Compra y venta</span></div></div><div class="strat-card" data-ag="abrir-vela-medianoche"><div class="ag-row"><span class="ag-symbol" style="font-size:16px">Vela de Medianoche</span><span class="ag-trend ag-up">${nvm} candidato${nvm===1?'':'s'}</span></div><p class="ag-muted" style="margin:10px 0 16px">A medianoche (hora de Barcelona) coloca una compra en el máximo del día anterior. Si entra, cierra 7 horas después — sin take profit, solo un stop de emergencia al 2%.</p><div class="ag-row" style="font-size:11px;color:var(--mt-muted)"><span>Diario (gráfica H1)</span><span>34 activos · solo compra</span></div></div><div class="strat-card" data-ag="abrir-swing-express"><div class="ag-row"><span class="ag-symbol" style="font-size:16px">Swing Express</span><span class="ag-trend ag-up">${n} candidato${n===1?'':'s'}</span></div><p class="ag-muted" style="margin:10px 0 16px">Se llama "Express" porque solo requiere ver al activo en tendencia alcista para entrar — sin esperar un setup. Lote fijo, sin stop loss, cierra al cambiar la tendencia.</p><div class="ag-row" style="font-size:11px;color:var(--mt-muted)"><span>Semanal / Mensual</span><span>Solo compra</span></div></div></div>`;
+    host.innerHTML=`<p class="ag-eyebrow">CATÁLOGO DE ESTRATEGIAS</p><h2 class="ag-title">Elige cómo quieres operar.</h2><p class="ag-muted">Cada estrategia es un ángulo distinto sobre el mismo catálogo de activos — solo muestra los que, ahora mismo, cumplen su condición de entrada. La lista se actualiza con cada refresco, igual que Catálogo de activos.</p><div class="strat-grid"><div class="strat-card" data-ag="abrir-estructural"><div class="ag-row"><span class="ag-symbol" style="font-size:16px">Estructural</span></div><p class="ag-muted" style="margin:10px 0 16px">Entra en cambios de tendencia confirmados por el motor SMC (reversión y continuación), con stop loss y take profit calculados por zona de Order Block / FVG.</p><div class="ag-row" style="font-size:11px;color:var(--mt-muted)"><span>Válida en Diario y Swing</span><span>Compra y venta</span></div></div><div class="strat-card" data-ag="abrir-vela-medianoche"><div class="ag-row"><span class="ag-symbol" style="font-size:16px">Vela de Medianoche</span><span class="ag-trend ag-up">${nvm} candidato${nvm===1?'':'s'}</span></div><p class="ag-muted" style="margin:10px 0 16px">A medianoche (hora de Barcelona) coloca una compra en el máximo del día anterior. Si entra, cierra 7 horas después — sin take profit, solo un stop de emergencia al 2%.</p><div class="ag-row" style="font-size:11px;color:var(--mt-muted)"><span>Diario (gráfica H1)</span><span>34 activos · solo compra</span></div></div><div class="strat-card" data-ag="abrir-swing-express"><div class="ag-row"><span class="ag-symbol" style="font-size:16px">Swing Express</span><span class="ag-trend ag-up">${n} candidato${n===1?'':'s'}</span></div><p class="ag-muted" style="margin:10px 0 16px">Se llama "Express" porque solo requiere ver al activo en tendencia alcista para entrar — sin esperar un setup. Lote fijo, sin stop loss, cierra al cambiar la tendencia.</p><div class="ag-row" style="font-size:11px;color:var(--mt-muted)"><span>Semanal / Mensual</span><span>Solo compra</span></div></div></div>`;
   }
   function renderSwingExpress(host){
     const filas=swingExpressFilas();
@@ -1283,7 +1346,8 @@ window.renderMasterTraderPanel = function() {
 const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membresía. Vacía = "Contacta a MexTradeBot…" sin botón.
 (function () {
   'use strict';
-  const MONTO_MIN = 300, MONTO_DEMO = 10000, TIMEOUT_MS = 150000; // la compilación tarda 10-120 s
+  const MONTO_MIN = 50, MONTO_RECOMENDADO = 300, MONTO_DEMO = 10000, // mismo piso que conectividad/riesgo.py CAPITAL_MIN_OPERAR; $300 se recomienda, no se exige
+ TIMEOUT_MS = 150000; // la compilación tarda 10-120 s
   const ctx = () => window.MTB_FICHA_CTX, $ = id => document.getElementById(id), esc = window.esc;
   let st = null, ov = null, opener = null, ctrl = null, tgEnviado = false;
   let pendiente = leerHash(); // se lee al cargar, antes de que el router reescriba el hash
@@ -1329,10 +1393,13 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
   const pct = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : Math.round(Number(v) <= 1 ? Number(v) * 100 : Number(v)) + '%';
   const rr = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? '—' : (Number(v) > 0 ? '+' : '') + Number(v).toLocaleString('es-MX', { maximumFractionDigits: 2 }) + 'R';
   const lineaStats = f => `Acierto ${pct(f.winrate)} · Expectativa ${rr(f.expectativa_r)} · ${Number(f.n_setups)} setups`;
+  const TF_SIN_VENTAJA = ['Scalping 15m', 'Scalping 30m', 'Intraday 1H', 'Intraday 4H']; // misma lista que api/catalogo.py SIN_VENTAJA
+  const AVISO_TF = "En las pruebas con velas de XM (SMC / Estructural) no mostró ventaja en 15 min, 30 min, 1 h ni 4 h: resultado negativo después de costos. Lo medido solo respalda Diario y Swing. Resultados pasados no garantizan resultados futuros.";
   function veredicto(f) {
-    const v = String(f.veredicto || '').trim(), u = v.toUpperCase();
+    const v = String(f.veredicto || '').trim(), u = v.toUpperCase().replace(/_/g, ' ');
+    if (u === 'NO VALIDA') return 'Estrategia no válida para esta temporalidad';
     if (u === 'RECOMENDABLE') return 'Expectativa positiva';
-    if (u === 'NO_RECOMENDABLE') return 'Expectativa negativa';
+    if (u === 'NO RECOMENDABLE') return 'Expectativa negativa';
     if (u === 'INSUFICIENTE') return 'Pocas señales históricas';
     return v || (f.viable === true ? 'Expectativa positiva' : 'Expectativa negativa');
   }
@@ -1347,7 +1414,8 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
   function calcular(sim, temp, M, swing) {
     const e = calcDatos && calcDatos.especificaciones[sim], s = calcDatos && calcDatos.stops.find(x => x.s === sim && x.t === temp);
     if (!e || !s || !M) return null;
-    const pref = swing ? 0.01 : 0.02, tope = swing ? 0.03 : 0.02; // mismo criterio que conectividad/riesgo.py
+    // mismo criterio que conectividad/riesgo.py: tope 2 % (SL) / 3 % (swing); con menos de $300 sube al techo de 10 % para poder operar desde $50
+    const pref = swing ? 0.01 : 0.02, tope = M < MONTO_RECOMENDADO ? 0.10 : 1; // >= $300 sin tope (decision 6 dic 2026)
     const std = e.vol_min * s.med, micro = std * MICRO_FACTOR, amplio = e.vol_min * s.p75 * MICRO_FACTOR;
     if (std / M <= pref) return { ok: true, cuenta: 'Ultra Low Standard', lote: String(e.vol_min), perdida: std, riesgo: std / M, amplio: e.vol_min * s.p75 };
     if (micro / M <= tope) return { ok: true, cuenta: 'Ultra Low Micro', lote: '0.1', perdida: micro, riesgo: micro / M, amplio };
@@ -1359,7 +1427,7 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
     const c = st.estrategia === VM ? { vm: true, ok: true, cuenta: 'Ultra Low Micro' } : calcular(st.simbolo, st.temporalidad, M, swing);
     box.innerHTML = !c ? 'Cargando la calculadora de capital…'
       : c.vm ? `<p><strong>Cuenta XM que debes abrir: ${c.cuenta}</strong></p><p>El stop de esta estrategia es el 2% del precio; con el lote mínimo de Micro (10 veces menor que Standard) es como mejor cabe tu monto.</p>`
-      : c.ok ? `<p><strong>Cuenta XM que debes abrir: ${c.cuenta}</strong></p><p>Con ${dinero(M)}, el lote mínimo (${c.lote}) pierde unos ${dinero(c.perdida)} (${(c.riesgo * 100).toFixed(2)}% de tu monto) si toca el stop típico de ${esc(st.simbolo)} en ${esc(st.temporalidad)}; con los stops más amplios, hasta unos ${dinero(c.amplio)}. El servidor ajusta el lotaje a tu monto sin pasar de ese mínimo.</p><p class="ag-muted">El tipo de cuenta se elige al abrirla en XM y no se puede cambiar después.</p>`
+      : c.ok ? `<p><strong>Cuenta XM que debes abrir: ${c.cuenta}</strong></p><p>Con ${dinero(M)}, el lote mínimo (${c.lote}) pierde unos ${dinero(c.perdida)} (${(c.riesgo * 100).toFixed(2)}% de tu monto) si toca el stop típico de ${esc(st.simbolo)} en ${esc(st.temporalidad)}; con los stops más amplios, hasta unos ${dinero(c.amplio)}. El servidor ajusta el lotaje a tu monto sin pasar de ese mínimo.</p>${M < MONTO_RECOMENDADO ? `<p class="ag-muted">Con menos de ${dinero(MONTO_RECOMENDADO)} una sola pérdida pesa más en tu cuenta. Puedes operar desde ${dinero(MONTO_MIN)}, pero ${dinero(MONTO_RECOMENDADO)} es lo recomendado para aguantar una racha de pérdidas.</p>` : ''}<p class="ag-muted">El tipo de cuenta se elige al abrirla en XM y no se puede cambiar después.</p>`
       : `<p><strong>${dinero(M)} no alcanza para ${esc(st.simbolo)} en ${esc(st.temporalidad)}</strong></p><p>Aun con una cuenta Ultra Low Micro necesitas al menos ${dinero(c.capMin)} para que el lote mínimo no pase del riesgo permitido. Sube tu monto o elige otra temporalidad.</p>`;
     box.dataset.cuenta = c && c.ok ? c.cuenta : '';
   }
@@ -1451,7 +1519,13 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
   // ---- vista formulario ----
   function renderForm() {
     const c = ctx();
-    const activos = Object.entries(c.groups).map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([s, n]) => `<option value="${s}"${s === st.simbolo ? ' selected' : ''}>${s} · ${esc(n)}</option>`).join('')}</optgroup>`).join('');
+    const opDet = window.MTB_OPORT_DET || {}; // oportunidades vigentes primero
+    const opItems = Object.values(c.groups).flat().filter(([s]) => opDet[s]);
+    const opGrupo = opItems.length ? `<optgroup label="Oportunidades vigentes">${opItems.map(([s, n]) => `<option value="${s}">${s} · ${esc(n)}</option>`).join('')}</optgroup>` : '';
+    const opOpcion = ([s, n]) => `<option value="${s}"${s === st.simbolo ? ' selected' : ''}>${s} · ${esc(n)}</option>`;
+    const opGrupo2 = opItems.length ? `<optgroup label="Oportunidades vigentes">${opItems.map(opOpcion).join('')}</optgroup>` : '';
+    // un activo con oportunidad aparece solo en su grupo de arriba (antes salia dos veces)
+    const activos = opGrupo2 + Object.entries(c.groups).map(([g, items]) => [g, items.filter(([s]) => !opDet[s])]).filter(([, items]) => items.length).map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(opOpcion).join('')}</optgroup>`).join('');
     const modos = [['demo', 'DEMO', 'Cuenta de práctica, gratis'], ['real', 'REAL', 'Dinero real, requiere membresía']].map(([v, t, d]) => `<label class="mf-opt"><input type="radio" name="mfModo" value="${v}"${st.modo === v ? ' checked' : ''}><span class="mf-opt-body"><strong>${t}</strong><span class="mf-opt-stats">${d}</span></span></label>`).join('');
     $('mfCuerpo').innerHTML = `<form id="mfForm" novalidate>
 <section class="mf-step"><h3><span class="mf-num" aria-hidden="true">1</span>Qué operar</h3>
@@ -1460,7 +1534,7 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
 <div id="mfRiesgo" class="mf-alert mf-alert-risk" aria-live="polite" hidden><p id="mfRiesgoTxt"></p><label class="mf-check"><input type="checkbox" id="mfRiesgoOk"${st.riesgoOk ? ' checked' : ''}> Entiendo el riesgo</label></div>
 <fieldset class="mf-field"><legend class="mf-label">Modo</legend><div class="mf-seg">${modos}</div></fieldset>
 <div id="mfLicencia" aria-live="polite"></div>
-<div class="mf-field"><label class="mf-label" for="mfMonto">Monto a operar (USD)</label><input id="mfMonto" type="number" min="${MONTO_MIN}" step="any" inputmode="decimal" autocomplete="off" value="${esc(st.monto)}" aria-describedby="mfMontoAyuda mfMontoErr"><p id="mfMontoAyuda" class="ag-muted">Mínimo $300. El robot opera sobre el menor entre este monto y el balance de tu cuenta.</p><p id="mfMontoErr" class="ag-muted mf-no" hidden>El monto mínimo es $300.</p></div>
+<div class="mf-field"><label class="mf-label" for="mfMonto">Monto a operar (USD)</label><input id="mfMonto" type="number" min="${MONTO_MIN}" step="any" inputmode="decimal" autocomplete="off" value="${esc(st.monto)}" aria-describedby="mfMontoAyuda mfMontoErr"><p id="mfMontoAyuda" class="ag-muted">Mínimo ${dinero(MONTO_MIN)}; se recomiendan ${dinero(MONTO_RECOMENDADO)} o más. El robot opera sobre el menor entre este monto y el balance de tu cuenta.</p><p id="mfMontoErr" class="ag-muted mf-no" hidden>El monto mínimo es ${dinero(MONTO_MIN)}.</p></div>
 <div id="mfCalc" class="mf-alert mf-alert-info" aria-live="polite" hidden></div>
 </section>
 <section class="mf-step"><h3><span class="mf-num" aria-hidden="true">2</span>Cómo va a operar</h3><p class="ag-muted">Definidos por el Master Trader, no editables</p><div id="mfReglas"></div></section>
@@ -1476,23 +1550,33 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
       $('mfCatEstado').textContent = '';
       return;
     }
-    box.innerHTML = c.periods.map(([name, label]) => {
-      const f = fila(name), [cls, txt] = c.trend(f && (f.tendencia || f.direccion));
+    // oportunidades primero: las temporalidades con setup vigente de este activo van arriba, en verde y con su entrada/stop/objetivo;
+    // el resto queda colapsado (se puede elegir, pero no es lo primero que se ve)
+    const opDet = (window.MTB_OPORT_DET && window.MTB_OPORT_DET[st.simbolo]) || { setups: [] };
+    const opPorTf = {}; opDet.setups.forEach(s => { opPorTf[s.temporalidad] = s; });
+    const opcion = ([name, label]) => {
+      const f = fila(name), [cls, txt] = c.trend(f && (f.tendencia || f.direccion)), op = opPorTf[name];
+      if (op) return `<label class="mf-opt" style="border-color:#10b981;box-shadow:0 0 0 1px #10b98188"><input type="radio" name="mfTemp" value="${esc(name)}"${name === st.temporalidad ? ' checked' : ''}><span class="mf-opt-body"><span class="mf-opt-top"><strong>${label} · ${esc(name)}</strong><span class="ag-trend ag-up">Oportunidad viable</span></span><span class="mf-opt-stats mf-ok"><strong>${op.direccion === 'compra' ? 'Compra' : 'Venta'}</strong> · entrada ${op.entrada} · stop ${op.stop}${op.tp == null ? '' : ' · objetivo ' + op.tp}${op.rr_actual == null ? '' : ' · R:R ' + op.rr_actual}</span></span></label>`;
       const stats = !st.simbolo ? 'Elige un activo para ver sus datos' : f ? lineaStats(f) : 'Sin datos';
-      return `<label class="mf-opt"><input type="radio" name="mfTemp" value="${esc(name)}"${name === st.temporalidad ? ' checked' : ''}><span class="mf-opt-body"><span class="mf-opt-top"><strong>${label} · ${esc(name)}</strong>${f ? `<span class="ag-trend ag-${cls}">${txt}</span>` : ''}</span><span class="mf-opt-stats">${stats}</span>${f ? `<span class="mf-opt-stats ${f.viable === true ? 'mf-ok' : 'mf-no'}">${esc(veredicto(f))}</span>` : ''}</span></label>`;
-    }).join('');
+      return `<label class="mf-opt"><input type="radio" name="mfTemp" value="${esc(name)}"${name === st.temporalidad ? ' checked' : ''}><span class="mf-opt-body"><span class="mf-opt-top"><strong>${label} · ${esc(name)}</strong>${f ? `<span class="ag-trend ag-${cls}">${txt}</span>` : ''}</span><span class="mf-opt-stats">${stats}</span>${TF_SIN_VENTAJA.includes(name) ? '<span class="mf-opt-stats mf-no"><strong>Estrategia no válida para esta temporalidad</strong></span>' : f ? `<span class="mf-opt-stats ${f.viable === true ? 'mf-ok' : 'mf-no'}">${esc(veredicto(f))}</span>` : ''}</span></label>`;
+    };
+    const conOp = c.periods.filter(([n]) => opPorTf[n]), sinOp = c.periods.filter(([n]) => !opPorTf[n]);
+    const aviso = !st.simbolo || conOp.length ? '' : `<p class="mf-opt-stats mf-no" style="grid-column:1/-1"><strong>${esc(st.simbolo)} no tiene oportunidad vigente ahora.</strong></p>`;
+    box.innerHTML = conOp.map(opcion).join('') + aviso + (sinOp.length ? `<details style="grid-column:1/-1"><summary class="mf-opt-stats" style="cursor:pointer">${conOp.length ? 'Otras temporalidades (sin oportunidad ahora)' : 'Ver las temporalidades de ' + esc(st.simbolo || 'este activo')}</summary><div class="mf-temps" style="margin-top:8px">${sinOp.map(opcion).join('')}</div></details>` : '');
     $('mfCatEstado').textContent = { loading: 'Consultando el análisis del motor…', error: 'No se pudo cargar el análisis: no se pudo evaluar ninguna combinación; trátalas como sin información.', empty: 'El motor todavía no tiene análisis guardados.' }[c.state()] || '';
   }
   function actualizar() {
     if (!st || st.vista !== 'form' || !$('mfForm')) return;
     // aviso de riesgo: combinación no viable o sin datos
     const elegido = !!(st.simbolo && st.temporalidad), f = elegido ? fila(st.temporalidad) : null;
-    const noRec = elegido && (!f || f.viable !== true);
+    const sinVentaja = elegido && TF_SIN_VENTAJA.includes(st.temporalidad), noRec = elegido && (!f || f.viable !== true || sinVentaja);
     $('mfRiesgo').hidden = !noRec;
-    if (noRec) $('mfRiesgoTxt').innerHTML = st.estrategia === VM
+    if (noRec) $('mfRiesgoTxt').innerHTML = sinVentaja && st.estrategia !== VM ? `<strong>Estrategia no válida para esta temporalidad.</strong> ${esc(st.temporalidad)}: ${esc(AVISO_TF)} Puedes descargar el robot, pero el histórico no lo respalda en esta temporalidad; Diario y Swing sí.` : st.estrategia === VM
       ? `<strong>Vela de Medianoche no tiene expectativa medida para ${st.simbolo}.</strong> Es un disparador mecánico (compra la ruptura del máximo de ayer), sin backtest que lo respalde en este activo. Puedes descargarlo, pero opera sin esa referencia.`
       : f
-      ?`<strong>${st.simbolo} en ${esc(st.temporalidad)} tiene expectativa negativa en su histórico.</strong> ${lineaStats(f)} · Resultado histórico: ${esc(veredicto(f))}. Puedes descargarlo, pero el riesgo de perder es mayor.`
+      ? (String(f.veredicto || '').toUpperCase() === 'INSUFICIENTE'
+        ? `<strong>${st.simbolo} en ${esc(st.temporalidad)} tiene muy pocas señales históricas.</strong> ${lineaStats(f)}. Con tan pocos casos no se puede medir su expectativa, ni a favor ni en contra. Puedes descargarlo, pero opera sin esa referencia.`
+        : `<strong>${st.simbolo} en ${esc(st.temporalidad)} tiene expectativa negativa en su histórico.</strong> ${lineaStats(f)} · Resultado histórico: ${esc(veredicto(f))}. Puedes descargarlo, pero el riesgo de perder es mayor.`)
       : `<strong>No hay datos de backtest para ${st.simbolo} en ${esc(st.temporalidad)}.</strong> No sabemos cómo se ha comportado esta combinación; trátala como sin información suficiente.`;
     // licencia: REAL sin membresía bloquea; DEMO amarrada avisa
     const bloqueo = st.modo === 'real' && (st.bloqueoReal || (st.lic && st.lic.real === false));
@@ -1508,22 +1592,27 @@ const MTB_URL_MEMBRESIA = ''; // pendiente de Ricardo: URL de compra de membres�
     const M = monto();
     $('mfMontoErr').hidden = st.monto === '' || !!M;
     const swing = st.temporalidad.startsWith('Swing'), pr = swing ? 1 : 2, m = v => M ? dinero(M * v) : '—';
+    // tope real que aplica el servidor (conectividad/riesgo.py tope_riesgo): 2 % con stop, 3 % en Swing, y hasta 10 % con menos de $300 para que quepa el lote minimo
+    // desde $300 (monto a operar): sin tope de riesgo y sin ningun stop ni cierre forzado (robot v1.28); por debajo, tope de 10 % y reglas de siempre
+    const sinTope = !!M && M >= MONTO_RECOMENDADO, tope = 10;
+    const sinStop = swing || sinTope;
+    const topeTxt = sinTope ? 'sin tope por operación: el servidor usa el riesgo que elijas' : `tope de ${tope}% por operación`;
     pintarCalc(M, swing);
     const filas = st.estrategia === VM ? [
       ['Entrada', 'Compra (BUY STOP) en el máximo del día anterior, colocada a las 00:00 de Barcelona'],
       ['Vencimiento de la orden', 'A las 09:00 de Barcelona, si no se llenó'],
       ['Riesgo por operación', `2% = ${m(0.02)} hasta el stop de emergencia`],
-      ['Stop Loss', 'Solo de emergencia: 2% bajo la entrada'],
+      ['Stop Loss', sinTope ? 'Ninguno (monto de $300 o más): la posición puede perder más del 2%' : 'Solo de emergencia: 2% bajo la entrada'],
       ['Take Profit', 'Ninguno: la posición se cierra 7 horas después de la entrada'],
-      ['Lotaje', 'Lo calcula el servidor para no arriesgar más del 2%'],
+      ['Lotaje', `Lo calcula el servidor; ${topeTxt}`],
       ['Protección de ganancia', 'Ninguna (sin breakeven ni trailing)']
     ] : [
-      ['Riesgo por operación', `${pr}% = ${m(pr / 100)}${swing ? ' (Swing: provisional, sin SL fijo)' : ''}`],
-      ['Stop Loss', 'El del motor SMC en cada setup'],
+      ['Riesgo por operación', `${pr}% por defecto = ${m(pr / 100)}${swing ? ' (Swing: medido contra la distancia del stop del motor, sin SL fijo)' : ''}. Puedes ajustarlo al descargar`],
+      ['Stop Loss', sinStop ? (swing ? 'Ninguno: Swing aguanta el drawdown' : 'Ninguno (monto de $300 o más)') : 'El del motor SMC en cada setup'],
       ['Take Profit', 'Objetivo del motor (respaldo 2R)'],
-      ['Lotaje', `Lo calcula el servidor para no arriesgar más del ${pr}%`],
-      ['Cierre forzado', `Si la pérdida llega a 3% = ${m(0.03)}`],
-      ['Protección de ganancia', 'SL a la entrada en 1R, +0.5R en 1.5R, +1R en 2R; luego trailing por estructura']
+      ['Lotaje', `Lo calcula el servidor; ${topeTxt}`],
+      ['Cierre forzado', sinStop ? 'Ninguno: sale solo por el take profit. Puede pasar mucho tiempo en pérdida y, sin stop, el broker lo cierra si te quedas sin margen' : `Si la pérdida llega a 3% = ${m(0.03)}`],
+      ['Protección de ganancia', sinStop ? 'Ninguna (sin stop, breakeven ni trailing)' : 'SL a la entrada en 1R, +0.5R en 1.5R, +1R en 2R; luego trailing por estructura']
     ];
     $('mfReglas').innerHTML = `<div class="ag-table-wrap"><table class="ag-table"><tbody>${filas.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table></div>${M ? '' : '<p class="ag-muted">Escribe tu monto para ver las cantidades.</p>'}`;
     const err = $('mfError'); err.hidden = !st.error; err.textContent = st.error;

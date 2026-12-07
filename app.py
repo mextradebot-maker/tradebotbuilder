@@ -7,8 +7,8 @@
   todo lo demás          → archivos estáticos de public/ (panel, master.html, manuales)
 
 Además arranca el refresco de snapshots SMC en segundo plano (refresco.py).
-Variables: PORT (8000), N8N_URL, REFRESCO_ACTIVO=0 para apagarlo, REFRESCO_PROCESOS=N (por defecto 1) reparte el refresco entre N procesos en paralelo (pide CPU >= N), ALMACEN_CARGA_ACTIVA=0 apaga la carga
-historica de velas (carga_historica.py), BACKTEST_LARGO_ACTIVO=0 apaga el backtest largo incremental (backtest_largo.py), REFRESCO_HILOS (hilos del
+Variables: PORT (8000), N8N_URL, REFRESCO_ACTIVO=0 para apagarlo, REFRESCO_PROCESOS=N (por defecto 1) reparte el refresco entre N procesos en paralelo (pide CPU >= N),
+BACKTEST_LARGO_ACTIVO=0 apaga el backtest largo incremental (backtest_largo.py), REFRESCO_HILOS (hilos del
 refresco, I/O-bound; por defecto 6, 1 = en serie; REFRESCO_WORKERS es alias obsoleto), más las de la API
 (DATABASE_URL, MTB_ADMIN_KEY, MTB_SERVICE_KEY).
 """
@@ -73,6 +73,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        # Sin esto el navegador cachea por heuristica (Last-Modified) y puede seguir mostrando el sitio viejo tras un despliegue:
+        # "no-cache" = revalidar siempre (304 si no cambio). Solo si la respuesta no fijo ya su propio Cache-Control (no-store).
+        if not any(h.lower().startswith(b"cache-control") for h in getattr(self, "_headers_buffer", [])):
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def _ruta(self) -> str:
@@ -229,7 +233,7 @@ def _iniciar_conciliacion() -> threading.Thread | None:
 
 
 def _segundo_plano(grupo: tuple[int, int] | None = None, solo_refresco: bool = False, sin_refresco: bool = False) -> None:
-    """Proceso hijo: refresco, carga historica y backtest largo (o solo el refresco de un grupo de activos). Fuera del proceso HTTP para que su CPU no le quite el
+    """Proceso hijo: refresco y backtest largo (o solo el refresco de un grupo de activos). Fuera del proceso HTTP para que su CPU no le quite el
     GIL a /salud (healthcheck de 4 s → Swarm reinicia el contenedor → 502 de Cloudflare). nice 10: el kernel prefiere
     al servidor web cuando compiten por el CPU del contenedor."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -243,13 +247,6 @@ def _segundo_plano(grupo: tuple[int, int] | None = None, solo_refresco: bool = F
         logging.info("refresco de snapshots SMC activo%s", f" (grupo {grupo[0] + 1}/{grupo[1]})" if grupo else "")
     if solo_refresco:
         threading.Event().wait()
-    if os.environ.get("MTB_VELAS_FUENTE", "").strip().lower() == "xm":
-        logging.info("fuente de velas XM: la carga historica de Dukascopy no se inicia")
-    elif os.environ.get("ALMACEN_CARGA_ACTIVA", "1") != "0" and os.environ.get("DATABASE_URL"):
-        import carga_historica
-
-        carga_historica.iniciar_en_segundo_plano()
-        logging.info("carga historica del almacen de velas activa")
     if os.environ.get("BACKTEST_LARGO_ACTIVO", "1") != "0" and os.environ.get("DATABASE_URL"):
         import backtest_largo
 
@@ -288,14 +285,63 @@ def _vigilar_hijos(ctx, specs: list[dict]) -> None:
         _revisar_hijos(ctx, specs)
 
 
+def _errores_a_archivo(carpeta: str | None = None) -> str | None:
+    """Copia WARNING+ (con traza) del proceso web a <MTB_LOG_DIR|logs>/errores.log, rotado (1 MB x 5).
+    Motivo: el visor de EasyPanel solo muestra la cola reciente; un 503 de las 3 a.m. se perdia antes de revisarlo.
+    ponytail: solo el proceso web (donde ocurre el 503); los hijos de fondo siguen solo a stdout."""
+    from logging.handlers import RotatingFileHandler
+
+    ruta = os.path.join(carpeta or os.environ.get("MTB_LOG_DIR", "logs"), "errores.log")
+    try:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        h = RotatingFileHandler(ruta, maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    except OSError as e:  # sin permisos / disco: el servidor arranca igual, solo sin archivo
+        logging.warning("no se pudo abrir %s: %s", ruta, e)
+        return None
+    h.setLevel(logging.WARNING)
+    h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logging.getLogger().addHandler(h)
+    return ruta
+
+
+def _migrar_en_padre(importar=lambda: __import__("persistencia")) -> bool:
+    """El proceso padre migra el esquema UNA vez y los hijos lo omiten (MTB_SIN_MIGRACIONES=1, ver persistencia/__init__.py).
+    Antes el padre importaba persistencia de forma perezosa (primera peticion) y cada hijo spawn (refresco-0, refresco-1,
+    segundo-plano) la importaba al arrancar: 4 procesos con ALTER TABLE (bloqueo exclusivo) a la vez, en paralelo con los
+    UPDATE licencias de los pulsos -> DeadlockDetected y 503 al robot (traza del 2 dic 2026). Si migrar falla (BD caida) NO
+    se pone la variable: los hijos lo reintentan como antes. Devuelve True si migro."""
+    try:
+        importar()
+    except Exception:
+        logging.exception("migraciones del arranque fallaron; los hijos las reintentaran")
+        return False
+    os.environ["MTB_SIN_MIGRACIONES"] = "1"  # spawn copia el entorno al crear cada hijo
+    return True
+
+
+def _migrar_y_lanzar(ctx, specs: list) -> None:
+    """En un hilo: el servidor HTTP no espera a las migraciones (el healthcheck de /salud es de 4 s)."""
+    _migrar_en_padre()
+    _lanzar_hijos(ctx, specs)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    _errores_a_archivo()
     ctx = multiprocessing.get_context("spawn")
+    specs: list = []  # lo llena _migrar_y_lanzar; el vigilante lo recorre cada VIGILANCIA_HIJOS_S
+    threading.Thread(target=_migrar_y_lanzar, args=(ctx, specs), name="migrar-y-lanzar", daemon=True).start()
+    threading.Thread(target=_vigilar_hijos, args=(ctx, specs), name="vigilante-hijos", daemon=True).start()
+    puerto = int(os.environ.get("PORT", 8000))
+    logging.info("MexTradeBot escuchando en :%d", puerto)
+    ThreadingHTTPServer(("0.0.0.0", puerto), Handler).serve_forever()
+
+
+def _lanzar_hijos(ctx, specs: list) -> None:
     try:
         n = max(1, int(os.environ.get("REFRESCO_PROCESOS", "1")))
     except ValueError:
         n = 1
-    specs = []
     if n == 1 or os.environ.get("REFRESCO_ACTIVO", "1") == "0":
         specs.append(_arrancar(ctx, _segundo_plano, name="segundo-plano"))
     else:
@@ -305,10 +351,6 @@ def main() -> None:
         for i in range(n):
             specs.append(_arrancar(ctx, _segundo_plano, args=((i, n), True), name=f"refresco-{i}"))
         specs.append(_arrancar(ctx, _segundo_plano, kwargs={"sin_refresco": True}, name="segundo-plano"))
-    threading.Thread(target=_vigilar_hijos, args=(ctx, specs), name="vigilante-hijos", daemon=True).start()
-    puerto = int(os.environ.get("PORT", 8000))
-    logging.info("MexTradeBot escuchando en :%d", puerto)
-    ThreadingHTTPServer(("0.0.0.0", puerto), Handler).serve_forever()
 
 
 def demo() -> None:
@@ -398,7 +440,22 @@ def demo() -> None:
         logging.getLogger().removeHandler(cap)
         logging.getLogger().setLevel(previo)
 
-    print("app.demo() OK — limite por IP, cabeceras de seguridad, vigilante de hijos y conciliacion funcionan")
+    # migraciones: el padre migra una vez y los hijos las omiten; si migrar falla, NO se pone la variable
+    previo = os.environ.pop("MTB_SIN_MIGRACIONES", None)
+    try:
+        def _bd_caida():
+            raise ConnectionError("postgres caido")
+
+        assert _migrar_en_padre(_bd_caida) is False and "MTB_SIN_MIGRACIONES" not in os.environ  # los hijos reintentan
+        llamadas = []
+        assert _migrar_en_padre(lambda: llamadas.append(1)) is True and llamadas == [1]
+        assert os.environ.get("MTB_SIN_MIGRACIONES") == "1"  # lo heredan los hijos que se creen a partir de ahora
+    finally:
+        os.environ.pop("MTB_SIN_MIGRACIONES", None)
+        if previo is not None:
+            os.environ["MTB_SIN_MIGRACIONES"] = previo
+
+    print("app.demo() OK — limite por IP, cabeceras de seguridad, vigilante de hijos, conciliacion y migraciones en el padre funcionan")
 
 
 if __name__ == "__main__":

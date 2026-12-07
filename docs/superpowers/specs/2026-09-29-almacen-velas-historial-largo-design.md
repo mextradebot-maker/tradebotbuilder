@@ -5,7 +5,7 @@
 ## Por qué
 
 1. **Lentitud del refresco (medida en producción 29 sep):** un recálculo de Scalping 15m tarda ~45 s y el
-   detector solo ~1 s; el resto es volver a descargar de Dukascopy los 60 días completos en cada vela
+   detector solo ~1 s; el resto es volver a descargar de XM los 60 días completos en cada vela
    (registros: `Start Date 2026-07-31 … End Date 2026-09-29`). CPU del contenedor ~0 % mientras tanto.
 2. **Validación estadística:** con las ventanas actuales cada combinación tiene 1–11 operaciones en el
    backtest; hace falta historia de años, que no se puede descargar completa en cada cálculo.
@@ -21,12 +21,12 @@ Historia a guardar (opción A):
 | 15m, 30m | 3 años |
 | 1H | 8 años |
 | 4H, D | 15 años |
-| S, M | toda la disponible en Dukascopy |
+| S, M | toda la disponible en XM |
 
 ## Diseño
 
 ### 1. Series base y derivadas
-Se almacenan solo tres series por símbolo, descargadas de Dukascopy:
+Se almacenan solo tres series por símbolo, descargadas de XM:
 
 | Serie guardada | Profundidad | Deriva |
 |---|---|---|
@@ -58,7 +58,7 @@ Estimado 1–2 GB para 36 símbolos (disco del VPS: 55 GB libres).
 ### 3. Lectura: `obtener_velas` pasa a leer del almacén
 - Nueva función `velas_almacen(simbolo, serie, inicio, fin)` en `conectividad` (o módulo nuevo `almacen`).
 - `obtener_velas(simbolo, inicio, fin, intervalo)`: si el almacén tiene la serie base cubriendo `[inicio, fin]`
-  → **actualización incremental** (pedir a Dukascopy solo desde `hasta` hasta `fin`, insertar con
+  → **actualización incremental** (pedir a XM solo desde `hasta` hasta `fin`, insertar con
   `ON CONFLICT DO UPDATE` —la última vela puede corregirse—), luego leer del almacén y agregar si hace falta.
   Si no la cubre (carga histórica aún en curso) → comportamiento actual (descarga directa), sin romper nada.
 - La API, el refresco, el backtest y n8n no cambian su contrato.
@@ -68,7 +68,7 @@ Estimado 1–2 GB para 36 símbolos (disco del VPS: 55 GB libres).
 - Por símbolo y serie base, descarga hacia atrás en bloques (15m: 1 mes; 1H: 6 meses; D: 5 años), guardando
   después de cada bloque y actualizando `velas_carga` → reanudable tras reinicios.
 - Cede el paso al refresco (no corre un bloque mientras el refresco tiene pendientes de Scalping/Intraday).
-- Se detiene por serie al llegar a la profundidad objetivo o cuando Dukascopy ya no devuelve datos (inicio de la historia).
+- Se detiene por serie al llegar a la profundidad objetivo o cuando XM ya no devuelve datos (inicio de la historia).
 
 ### 5. Backtest largo semanal
 - Nuevo cálculo `backtest_largo(simbolo, temporalidad)`: lee del almacén la historia objetivo de la tabla de
@@ -84,7 +84,7 @@ Estimado 1–2 GB para 36 símbolos (disco del VPS: 55 GB libres).
 Optimización del stop (pendiente 3, después de tener el backtest largo). Cambios de reglas.
 
 ## Pruebas
-- Agregación 15m→30m, 1H→4H, D→S/M contra `obtener_velas` directo de Dukascopy (mismas velas).
+- Agregación 15m→30m, 1H→4H, D→S/M contra `obtener_velas` directo de XM (mismas velas).
 - Incremental: con almacén parcial, solo se piden las velas nuevas; resultado idéntico a la descarga directa.
 - Carga reanudable: interrumpir y reanudar no duplica ni deja huecos (PK + `velas_carga`).
 - Validación en Postgres 17 local (clúster temporal) antes de desplegar.

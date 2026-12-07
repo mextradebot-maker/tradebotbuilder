@@ -46,7 +46,7 @@ TF_POR_TEMPORALIDAD = {
     "Intraday 4H": "PERIOD_H4", "Intraday D": "PERIOD_D1", "Swing (S)": "PERIOD_W1", "Swing (M)": "PERIOD_MN1",
     "Diario": "PERIOD_H1",  # Vela de Medianoche: el EA no usa esta TF para velas, solo para el InpTF del preset
 }
-CAPITAL_MIN, CAPITAL_MAX = 300.0, 10_000_000.0  # ponytail: tope solo contra números absurdos
+CAPITAL_MIN, CAPITAL_MAX = 50.0, 10_000_000.0  # piso = conectividad.riesgo.CAPITAL_MIN_OPERAR ($50; $300 es lo recomendado, no un requisito); tope solo contra números absurdos
 _candado = threading.Lock()  # ponytail: una compilación a la vez; MetaEditor tarda ~1-2 s
 
 
@@ -165,6 +165,7 @@ def demo() -> None:
     assert 'InpSimboloConsulta  = "XAUUSD";' in sin_capital and "InpTF      = PERIOD_W1;" in sin_capital
     assert 'InpTemporalidad     = "Swing (S)";' in sin_capital and LINEA_CAPITAL in sin_capital
     assert validar_presets("XAUUSD", "Swing (S)") == ("XAUUSD", "Swing (S)", None)
+    assert validar_presets("EURUSD", "Scalping 15m", 50)[2] == 50.0 and validar_presets("EURUSD", "Scalping 15m", "75.5")[2] == 75.5  # desde $50
     assert preparar_fuente(fuente.replace(LINEA_CAPITAL, "//"), token, "XAUUSD", "Swing (S)")  # sin capital no la exige
     for t, tf in TF_POR_TEMPORALIDAD.items():
         assert f"InpTF      = {tf};" in preparar_fuente(fuente, token, "EURUSD", t, 300)
@@ -173,7 +174,7 @@ def demo() -> None:
         ("XAUUSD\n#property x", "Intraday 1H", 1000),
         ("xauusd", "Intraday 1H", 1000), ("GOLD", "Intraday 1H", 1000),
         ("XAUUSD", 'Intraday 1H"; //', 1000), ("XAUUSD", "Intraday\n1H", 1000), ("XAUUSD", "Intraday", 1000),
-        ("XAUUSD", "Intraday 1H", 299.99), ("XAUUSD", "Intraday 1H", "1e400"), ("XAUUSD", "Intraday 1H", "nan"),
+        ("XAUUSD", "Intraday 1H", 49.99), ("XAUUSD", "Intraday 1H", "1e400"), ("XAUUSD", "Intraday 1H", "nan"),
         ("XAUUSD", "Intraday 1H", "1000; //"), ("XAUUSD", "Intraday 1H", 10_000_001),
         (["XAUUSD"], "Intraday 1H", 1000), ("XAUUSD", None, 1000), ("XAUUSD", None, None), (None, "Intraday 1H", None),
     ]

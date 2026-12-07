@@ -179,7 +179,7 @@ Consola admin (y vista simplificada del alumno):
 
 Cada fase pasa por el laboratorio `mtb-api-preview` antes de producción y trae pruebas (`demo()` como el resto del repo).
 
-**Piso de 5 m:** *(verificado)* hoy el catálogo empieza en 15 m; no hay nada menor que quitar. Se agrega una validación para que nunca se admita < 5 m. 5 m entra **después** de la Fase 0 porque con ~2 min de retraso de Dukascopy su análisis llega a la mitad de la vela siguiente y porque es donde más pesan los costos.
+**Piso de 5 m:** *(verificado)* hoy el catálogo empieza en 15 m; no hay nada menor que quitar. Se agrega una validación para que nunca se admita < 5 m. 5 m entra **después** de la Fase 0 porque con ~2 min de retraso de XM su análisis llega a la mitad de la vela siguiente y porque es donde más pesan los costos.
 
 ## 13. Qué cambia respecto a la V1 (resumen)
 

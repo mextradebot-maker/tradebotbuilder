@@ -21,11 +21,12 @@ TTL_ORDEN_S = 300   # cierres y entradas a mercado (swing express): se vuelven a
 TTL_ORDEN_POR_TF = {"Scalping 15m": 1200, "Scalping 30m": 2400, "Intraday 1H": 3600}   # 20 min / 40 min / 1 h
 TTL_ORDEN_DEFAULT_S = 7200                                                              # 4H, diario y swing: 2 h
 VIVO_S = 30         # un robot que no pregunta en 30 s no cuenta como vivo
+TF_SWING = ("Swing (S)", "Swing (M)")
 
 
 def ttl_orden_s(temporalidad: str) -> int:
     return TTL_ORDEN_POR_TF.get(temporalidad, TTL_ORDEN_DEFAULT_S)
-PCT_MAX = 2.0       # mismo tope que conectividad.riesgo.PCT_MAX_SL
+PCT_MAX = 2.0       # riesgo por operacion por defecto (%) cuando el robot no manda el suyo; el alumno puede pedir mas (hasta conectividad.riesgo.PCT_ABS_MAX)
 
 
 def _ahora() -> datetime:
@@ -36,22 +37,51 @@ def clave_oportunidad(s: dict) -> str:
     return f"{s['direccion']}|{float(s['entrada']):.8g}|{float(s['stop']):.8g}"
 
 
-MAX_EDAD_VELAS = 20      # misma caducidad que la orden pendiente del EA (InpVelasExpiracion)
-MAX_DISTANCIA_PCT = 10.0  # ponytail: tope unico; si un swing legitimo queda mas lejos, subirlo por temporalidad
+MAX_EDAD_VELAS = 20      # misma caducidad que la orden pendiente del EA (InpVelasExpiracion): velas desde que el setup fue conocido
+MAX_DISTANCIA_R = 3.0    # entrada a mas de 3 veces el riesgo del propio setup (|entrada-stop|) del precio actual: casi nunca se llena
+# (medido nov 2026 en 154 setups: se llena 72 % a <1 R, ~22 % a 1-3 R, 13 % a 3-5 R, 3 % a >5 R; un % fijo no sirve: en swing mensual
+# lo normal es nacer a 10-50 %, en 15m a 0.2 %)
+# Antiguedad maxima de la ZONA (velas desde indice_confirmacion), no desde que se hizo operable. Tope de seguridad por criterio
+# (la distancia en R hace el trabajo fino; la muestra de swing es chica). Temporalidad sin entrada: sin tope de zona.
+# En swing el riesgo del setup es enorme (~12 %), asi que 3 R deja pasar entradas a 25-30 % del precio, que no se llenan: tope en % solo ahi.
+MAX_DISTANCIA_PCT_SWING = 15.0
+MAX_AVANCE_TP = 0.5      # el precio ya recorrio >= 50 % del camino entrada→objetivo: la ganancia que queda no paga el riesgo (JP225 Diario, 6 dic 2026: 59 %, R:R real 0.49)
+MAX_ZONA_VELAS = {"Scalping 15m": 40, "Scalping 30m": 40, "Intraday 1H": 40, "Intraday 4H": 60, "Intraday D": 60,
+                  "Swing (S)": 26, "Swing (M)": 12}
 
 
-def vigentes(confirmados: list[dict], velas, ref_cierre) -> list[dict]:
-    """Descarta del camino automatico los setups que ya no sirven: confirmados hace mas de MAX_EDAD_VELAS velas o con la
-    entrada a mas de MAX_DISTANCIA_PCT % del precio actual (p. ej. una zona de hace anos que el motor sigue viendo 'sin llenar').
-    Sin velas / ref_cierre (API vieja) no filtra por ese dato."""
-    salida = []
-    for s in confirmados:
-        if velas and s.get("indice_conocido") is not None and velas - 1 - int(s["indice_conocido"]) > MAX_EDAD_VELAS:
-            continue
-        if ref_cierre and s.get("entrada") and abs(float(s["entrada"]) - float(ref_cierre)) / float(ref_cierre) * 100 > MAX_DISTANCIA_PCT:
-            continue
-        salida.append(s)
-    return salida
+def motivo_descarte(s: dict, velas, ref_cierre, temporalidad: str | None = None) -> str | None:
+    """Por que un setup NO sirve para operar: "solo_compras" (venta en Swing), "resuelto" (ya llenado, cancelado o expirado), "edad" (conocido hace mas de
+    MAX_EDAD_VELAS velas), "zona_vieja" (zona confirmada hace mas de MAX_ZONA_VELAS[temporalidad] velas), "distancia" (entrada a
+    mas de MAX_DISTANCIA_R veces su riesgo del precio actual) o None si sirve.
+    Es LA regla de vigencia: la usan el despachador (robots) y api/reporte.py (Telegram), para que ambos vean lo mismo.
+    Sin velas / ref_cierre / temporalidad no filtra por ese dato."""
+    if temporalidad in ("Swing (S)", "Swing (M)") and s.get("direccion") in ("short", "venta"):
+        return "solo_compras"  # regla de negocio: Swing solo se opera en compra (antes vivia solo en T-04 de n8n; el despachador no la tenia)
+    if s.get("resultado", "sin_llenar") != "sin_llenar":
+        return "resuelto"  # el motor ya los quita de setups_confirmados; por si algun dia llega uno
+    idx = s.get("indice_conocido", s.get("indice_confirmacion"))
+    if velas and idx is not None and velas - 1 - int(idx) > MAX_EDAD_VELAS:
+        return "edad"
+    tope = MAX_ZONA_VELAS.get(temporalidad)
+    if velas and tope and s.get("indice_confirmacion") is not None and velas - 1 - int(s["indice_confirmacion"]) > tope:
+        return "zona_vieja"
+    if (ref_cierre and s.get("entrada") and temporalidad in ("Swing (S)", "Swing (M)")
+            and abs(float(s["entrada"]) - float(ref_cierre)) / float(ref_cierre) * 100 > MAX_DISTANCIA_PCT_SWING):
+        return "distancia"
+    riesgo = abs(float(s["entrada"]) - float(s["stop"])) if s.get("entrada") and s.get("stop") else 0
+    if ref_cierre and riesgo and abs(float(s["entrada"]) - float(ref_cierre)) / riesgo > MAX_DISTANCIA_R:
+        return "distancia"
+    if ref_cierre and s.get("entrada") and s.get("tp") is not None:  # "corrido": el precio ya recorrio buena parte del camino entrada→objetivo
+        e, tp, p = float(s["entrada"]), float(s["tp"]), float(ref_cierre)
+        if tp != e and (p - e) / (tp - e) >= MAX_AVANCE_TP:
+            return "corrido"
+    return None
+
+
+def vigentes(confirmados: list[dict], velas, ref_cierre, temporalidad: str | None = None) -> list[dict]:
+    """Los setups que pasan motivo_descarte (camino automatico de refresco.py y reporte diario)."""
+    return [s for s in confirmados if motivo_descarte(s, velas, ref_cierre, temporalidad) is None]
 
 
 def recibir_oportunidades(repo, simbolo: str, temporalidad: str, confirmados: list[dict],
@@ -147,18 +177,40 @@ def recibir_candidato_vela_medianoche(repo, simbolo: str, pdh: float, dia_anteri
     return {"aperturas": aperturas, "robots": len(robots)}
 
 
+def _tope(est: dict, temporalidad: str, riesgo_pct: float) -> float:
+    """Tope de riesgo (fraccion) de ESTE robot: lo que el alumno fijo (`riesgo_max_pct` en el pulso, opcional) o el de la regla,
+    que sube con poco capital (< $300) y con el riesgo que el alumno pidio. Ver conectividad.riesgo.tope_riesgo."""
+    from conectividad.riesgo import tope_riesgo
+    rm = est.get("riesgo_max_pct")
+    return tope_riesgo(temporalidad, float(est["balance"]), riesgo_pct / 100.0, None if rm in (None, "") else float(rm) / 100.0)
+
+
 def _lotes(est: dict, orden: dict, riesgo_pct: float) -> tuple[float, str]:
-    from conectividad.riesgo import dimensionar, tope_riesgo
+    from conectividad.riesgo import dimensionar
     costo = abs(orden["entrada"] - orden["stop"]) / float(est["tick_size"]) * float(est["tick_value"])
-    # adaptable al capital: si el lote minimo no cabe en el riesgo pedido, sube hasta el tope de la regla (2 % con SL, 3 % swing)
+    # adaptable al capital: si el lote minimo no cabe en el riesgo pedido, sube hasta el tope (2 % con SL, 3 % swing; hasta 10 % con
+    # menos de $300 o si el alumno lo pidio) -- asi un robot opera desde $50 sin un capital minimo fijo
     lot = dimensionar(float(est["balance"]), riesgo_pct / 100.0, costo,
                       float(est["vol_min"]), float(est["vol_max"]), float(est["vol_step"]),
-                      pct_tope=tope_riesgo(orden["temporalidad"]))
+                      pct_tope=_tope(est, orden["temporalidad"], riesgo_pct))
     return (lot.lotes, "") if lot.viable else (0.0, lot.motivo or "capital insuficiente para el lote minimo")
 
 
-def _publica(o: dict) -> dict:
-    return {k: o.get(k) for k in ("orden_id", "direccion", "entrada", "stop", "tp", "lotes", "ref_ts", "ref_cierre", "estrategia")}
+# Entrada A MERCADO (25 nov 2026): en Diario la orden limite se llenaba ~18 % y perdia los movimientos que no retroceden; a mercado, con el
+# mismo stop y TP, la simulacion da +25 R en 168 operaciones (limite: +17 R en 32), positivo en las dos mitades de los datos.
+# El robot ajusta los lotes para que el riesgo en $ sea el planeado aunque el precio ya se haya movido de la entrada del setup.
+ENTRADA_A_MERCADO = ("Intraday D",)
+
+
+def modo_entrada(estrategia, temporalidad) -> str:
+    """'mercado' | 'limite'. Swing Express y Vela de Medianoche tienen su propia mecanica; Swing (S)/(M) siguen en limite."""
+    return "mercado" if temporalidad in ENTRADA_A_MERCADO and estrategia in (None, "", "estructural") else "limite"
+
+
+def _publica(o: dict, temporalidad=None) -> dict:
+    pub = {k: o.get(k) for k in ("orden_id", "direccion", "entrada", "stop", "tp", "lotes", "ref_ts", "ref_cierre", "estrategia")}
+    pub["modo_entrada"] = modo_entrada(o.get("estrategia"), temporalidad or o.get("temporalidad"))
+    return pub
 
 
 def ordenar_cierre(repo, licencia_id: int, simbolo: str, temporalidad: str, motivo: str,
@@ -218,6 +270,13 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
             and ahora - robot["posicion_abierta_en"] >= timedelta(hours=VELA_MEDIANOCHE_CIERRE_HORAS):
         cierre = ordenar_cierre(repo, licencia_id, simbolo, temporalidad,
                                 "Vela de Medianoche: 7 horas desde la entrada", ahora)
+    # Salida universal del Swing estructural (misma regla del coordinador para las cuentas demo, ahora tambien para los
+    # robots de alumnos): el swing no lleva SL y solo compra; si el motor pasa la tendencia a "venta" con posicion abierta
+    # (CHoCH inverso), se ordena cerrar. El robot reporta sus posiciones reales en cada pulso, asi que no hay estado que guardar.
+    if cierre is None and posiciones > 0 and temporalidad in TF_SWING and robot.get("estrategia", "estructural") == "estructural" \
+            and repo.tendencia(simbolo, temporalidad) == "venta":
+        cierre = ordenar_cierre(repo, licencia_id, simbolo, temporalidad,
+                                "Swing: CHoCH inverso (la tendencia cambio a venta)", ahora)
     if cierre:
         repo.guardar_cuenta(cuenta, pico, c.get("halt"))
         return {"orden": None, "cierre": {"cierre_id": cierre["cierre_id"], "motivo": cierre["motivo"]},
@@ -230,11 +289,14 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
 
     if orden["estado"] == "entregada":   # ya calculada y entregada: se reentrega igual hasta que el robot confirme
         repo.guardar_cuenta(cuenta, pico, c.get("halt"))
-        return {"orden": _publica(orden), "cierre": None, "estado": "reentrega", "motivos": []}
+        return {"orden": _publica(orden, temporalidad), "cierre": None, "estado": "reentrega", "motivos": []}
 
-    base = float(est.get("riesgo_pct") or PCT_MAX)
+    from conectividad.riesgo import techo_pct
+    base = min(float(est.get("riesgo_pct") or PCT_MAX), techo_pct(float(est["balance"])) * 100)  # el alumno elige su riesgo; sin techo con >= $300
     es_swing_express = orden.get("estrategia") == "swing_express"
-    riesgo_pct_compuerta = 0.0 if es_swing_express else min(base, PCT_MAX)
+    riesgo_pct_compuerta = 0.0 if es_swing_express else base
+    # con poco capital el lote minimo arriesga mas que el 2 % nominal: el limite de riesgo abierto se escala (2 posiciones al tope)
+    cfg = {"riesgo_abierto_max_pct": max(compuerta.CFG["riesgo_abierto_max_pct"], 2 * _tope(est, temporalidad, base) * 100), **(cfg or {})}
     rr = None
     if orden.get("tp") and orden["entrada"] != orden["stop"]:
         rr = abs(orden["tp"] - orden["entrada"]) / abs(orden["entrada"] - orden["stop"])
@@ -244,12 +306,12 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
         repo.marcar(orden["orden_id"], "bloqueada", "; ".join(v["motivos"]))
         return {"orden": None, "cierre": None, "estado": "bloqueada", "motivos": v["motivos"]}
     # ponytail: lote fijo para swing_express (sin SL real que dimensionar); _lotes() para el resto
-    lotes, motivo = (0.01, "") if es_swing_express else _lotes(est, orden, min(base * v["factor"], PCT_MAX))
+    lotes, motivo = (0.01, "") if es_swing_express else _lotes(est, orden, base * v["factor"])
     if lotes <= 0:
         repo.marcar(orden["orden_id"], "sin_lotes", motivo)
         return {"orden": None, "cierre": None, "estado": "sin_lotes", "motivos": [motivo]}
     orden = repo.marcar(orden["orden_id"], "entregada", None, lotes, ahora)
-    return {"orden": _publica(orden), "cierre": None, "estado": "entregada", "motivos": []}
+    return {"orden": _publica(orden, temporalidad), "cierre": None, "estado": "entregada", "motivos": []}
 
 
 # --------------------------------------------------------------------------- repos
@@ -294,6 +356,9 @@ class MemRepo:
 
     def robot(self, lic, sim, tf):
         return self.robots.get((lic, sim, tf))
+
+    def tendencia(self, sim, tf):
+        return getattr(self, "tendencias", {}).get((sim, tf))
 
     def aplicar_ack(self, lic, a):
         if a.get("cierre_id"):
@@ -498,6 +563,12 @@ class RepoPg:
                              WHERE licencia_id = %s AND simbolo = %s AND temporalidad = %s""", (lic, sim, tf)).fetchone()
         return {"activo": f[0], "estrategia": f[1], "posicion_abierta": f[2], "posicion_abierta_en": f[3]} if f else None
 
+    def tendencia(self, sim, tf):
+        """Ultima tendencia del motor ("compra"/"venta"/...) para ese activo y temporalidad, o None si no hay snapshot."""
+        with self._conn() as c:
+            f = c.execute("SELECT tendencia_actual FROM smc_snapshot WHERE simbolo = %s AND temporalidad = %s", (sim, tf)).fetchone()
+        return f[0] if f else None
+
     def reconciliar_posicion(self, lic, sim, tf):
         """Corrige posicion_abierta a False cuando el EA ya no reporta ninguna posicion (ver pulso()),
         aunque el cierre no haya pasado por ordenar_cierre/aplicar_ack (cierre forzado, manual, expiracion).
@@ -663,13 +734,31 @@ class RepoPg:
 
 
 def demo() -> None:
-    # vigentes(): casos reales del 30 oct 2026
-    oro_m = {"direccion": "long", "entrada": 1905.4, "stop": 1750.9, "indice_conocido": 79}   # zona de hace anos, oro a 3883
-    assert vigentes([oro_m], 83, 3883.74) == []                                                 # 51 % lejos del precio
-    fresco = {"direccion": "short", "entrada": 1.1213, "stop": 1.1218, "indice_conocido": 4220}
-    assert vigentes([fresco], 4224, 1.1151) == [fresco]                                         # 3 velas, 0.55 % lejos
-    assert vigentes([{**fresco, "indice_conocido": 4100}], 4224, 1.1151) == []                  # 123 velas: ya expiro
-    assert vigentes([fresco], None, None) == [fresco]                                           # API vieja: no filtra
+    # vigentes(): casos reales (30 oct y 24 nov 2026; distancia en veces el riesgo, zona por temporalidad)
+    oro_m = {"direccion": "long", "entrada": 1905.4, "stop": 1750.9, "indice_conocido": 79, "indice_confirmacion": 52}
+    assert vigentes([oro_m], 83, 3883.74, "Swing (M)") == []                                    # 6.3 R lejos y zona de 31 meses
+    assert motivo_descarte(oro_m, 83, 3883.74, "Swing (M)") == "zona_vieja"
+    assert motivo_descarte({**oro_m, "indice_confirmacion": 75}, 83, 3883.74, "Swing (M)") == "distancia"
+    fresco = {"direccion": "short", "entrada": 1.1156, "stop": 1.1162, "indice_conocido": 4220, "indice_confirmacion": 4200}
+    assert vigentes([fresco], 4224, 1.1151, "Scalping 15m") == [fresco]                         # 3 velas, 0.8 R, zona de 23 velas
+    assert vigentes([{**fresco, "indice_conocido": 4100}], 4224, 1.1151, "Scalping 15m") == []  # 123 velas: ya expiro
+    assert vigentes([{**fresco, "entrada": 1.1213, "stop": 1.1218}], 4224, 1.1151, "Scalping 15m") == []  # 12 R: no se llena
+    assert motivo_descarte({"direccion": "short", "entrada": 1.0, "stop": 1.1, "indice_conocido": 80, "indice_confirmacion": 75}, 84, 1.0, "Swing (M)") == "solo_compras"
+    assert motivo_descarte({"direccion": "short", "entrada": 1.0, "stop": 1.1, "indice_conocido": 80, "indice_confirmacion": 75}, 84, 1.0, "Intraday D") is None  # Diario si vende
+    swing_ok = {"direccion": "long", "entrada": 1.05, "stop": 0.99, "indice_conocido": 80, "indice_confirmacion": 75}
+    assert vigentes([swing_ok], 84, 1.12, "Swing (M)") == [swing_ok]                            # swing mensual a 6 % = 1.2 R: normal, no se descarta
+    wmt = {"direccion": "long", "entrada": 91.56, "stop": 70.0, "indice_conocido": 83, "indice_confirmacion": 80}
+    assert motivo_descarte(wmt, 84, 131.35, "Swing (M)") == "distancia"                         # 1.8 R pero 30 % lejos: tope % de swing
+    assert motivo_descarte(wmt, 84, 131.35, "Intraday D") is None                               # el tope % es solo de swing
+    # "corrido": JP225 Diario real de hoy (venta, entrada 68492, stop 71956, tp 54256, precio 60084 = 59 % del camino) NO es vigente
+    jp = {"direccion": "short", "entrada": 68492.0, "stop": 71956.14286, "tp": 54256.0, "indice_conocido": 80, "indice_confirmacion": 79}
+    assert motivo_descarte(jp, 82, 60084.0, "Intraday D") == "corrido"
+    assert motivo_descarte(jp, 82, 68000.0, "Intraday D") is None                                # 3 % del camino: todavia sirve
+    cp = {**jp, "direccion": "long", "entrada": 100.0, "stop": 95.0, "tp": 115.0}
+    assert motivo_descarte(cp, 82, 108.0, "Intraday D") == "corrido"                              # compra, 53 % del camino
+    assert motivo_descarte(cp, 82, 103.0, "Intraday D") is None                                   # compra, 20 %: sirve
+    assert motivo_descarte(cp, 82, 99.0, "Intraday D") is None                                    # precio aun por debajo de la entrada: sirve
+    assert vigentes([fresco], None, None) == [fresco]                                           # API vieja / sin dato: no filtra
     assert filtros_autorizaciones() == ("", [])
     w, p = filtros_autorizaciones(desde="2026-10-01", hasta="2026-10-31", usuario="Ricardo", nombre="Oro", activo="gold", evento="aceptada")
     assert w.count("%s") == len(p) == 7 and w.startswith("WHERE ") and p[-2:] == ["GOLD", "aceptada"] and p[2] == "%ricardo%", (w, p)
@@ -717,6 +806,17 @@ def demo() -> None:
     recibir_oportunidades(repo2, "EURUSD", "Scalping 15m", [setup], 1, 1.1, t0)
     r = pulso(repo2, 7, 111, "EURUSD", "Scalping 15m", {**est, "balance": 10, "equity": 10}, ahora=t0)
     assert r["estado"] == "sin_lotes", r
+    # 8b. capital ajustable: desde $50 opera con el lote minimo (SL de 30 pips = $3 = 6 % de $50, sobre el 2 % nominal), el alumno
+    # puede fijar su tope (riesgo_max_pct) y debajo de $50 no se opera
+    ancho = {**setup, "entrada": 1.1, "stop": 1.097, "tp": 1.106}
+    for bal, extra, esperado in ((50, {}, "entregada"), (50, {"riesgo_max_pct": 3}, "sin_lotes"), (50, {"riesgo_max_pct": 6}, "entregada"),
+                                 (49, {}, "sin_lotes"), (300, {}, "entregada")):
+        repo_p = MemRepo(activados=[(7, "EURUSD", "Scalping 15m", 111)])
+        recibir_oportunidades(repo_p, "EURUSD", "Scalping 15m", [ancho], 1, 1.1, t0)
+        r = pulso(repo_p, 7, 111, "EURUSD", "Scalping 15m", {**est, "balance": bal, "equity": bal, **extra}, ahora=t0)
+        assert r["estado"] == esperado, (bal, extra, r)
+        if esperado == "entregada":
+            assert abs(r["orden"]["lotes"] - (0.01 if bal == 50 else 0.02)) < 1e-9, (bal, r)   # $300 al 2 %: $6 / $300 = 0.02
     # 9. expira: una orden que nadie recoge a tiempo no se entrega; a tiempo = 20 min en 15m (no 5): sobrevive a una caida corta del API
     repo3 = MemRepo(activados=[(7, "EURUSD", "Scalping 15m", 111)])
     recibir_oportunidades(repo3, "EURUSD", "Scalping 15m", [setup], 1, 1.1, t0)
@@ -983,6 +1083,31 @@ def demo() -> None:
     assert repoD.robots[(32, "EURUSD", "Swing (S)")]["estrategia"] == "swing_express"
     assert estrategia_por_defecto("Diario", "swing_express") == "swing_express"   # lo explicito siempre manda
     assert estrategia_por_defecto("Intraday 1H", None) is None
+    assert modo_entrada("estructural", "Intraday D") == "mercado" and modo_entrada(None, "Intraday D") == "mercado"
+    assert modo_entrada("estructural", "Swing (M)") == "limite" and modo_entrada("swing_express", "Intraday D") == "limite"
+    assert modo_entrada("vela_medianoche", "Intraday D") == "limite" and modo_entrada("estructural", "Scalping 15m") == "limite"
+    assert _publica({"orden_id": "x", "estrategia": "estructural"}, "Intraday D")["modo_entrada"] == "mercado"
+    # 14. Salida universal del Swing estructural (CHoCH inverso): posicion abierta + tendencia "venta" -> cierre ordenado.
+    #     Aplica a cualquier robot (propio o de alumno); no toca otras estrategias ni temporalidades, ni sin posicion.
+    t14 = datetime(2026, 11, 25, 15, 0, tzinfo=timezone.utc)
+    est14 = {"balance": 10000, "equity": 10000, "pnl_hoy": 0, "racha": 0, "riesgo_abierto_pct": 0, "posiciones": 1}
+
+    def _swing(estrategia=None, tf="Swing (M)", tendencia="venta", posiciones=1, lic=40):
+        r = MemRepo(activados=[(lic, "XAUUSD", tf, 4040)])
+        if estrategia:
+            r.robots[(lic, "XAUUSD", tf)]["estrategia"] = estrategia
+        r.tendencias = {("XAUUSD", tf): tendencia}
+        return r, pulso(r, lic, 4040, "XAUUSD", tf, {**est14, "posiciones": posiciones}, ahora=t14)
+
+    r14, p14 = _swing()
+    assert p14["estado"] == "cierre" and "CHoCH inverso" in p14["cierre"]["motivo"], p14
+    assert pulso(r14, 40, 4040, "XAUUSD", "Swing (M)", est14, ahora=t14 + timedelta(seconds=5))["cierre"]["cierre_id"] == p14["cierre"]["cierre_id"]  # no duplica
+    assert _swing(tendencia="compra")[1]["estado"] != "cierre"            # la tendencia sigue a favor
+    assert _swing(posiciones=0)[1]["estado"] != "cierre"                  # sin posicion no hay nada que cerrar
+    assert _swing(tf="Swing (S)")[1]["estado"] == "cierre"                # semanal igual
+    assert _swing(estrategia="swing_express")[1]["estado"] != "cierre"    # Swing Express tiene su propia regla
+    r14b = MemRepo(activados=[(41, "XAUUSD", "Intraday 1H", 4141)]); r14b.tendencias = {("XAUUSD", "Intraday 1H"): "venta"}
+    assert pulso(r14b, 41, 4141, "XAUUSD", "Intraday 1H", est14, ahora=t14)["estado"] != "cierre"   # intradia: SL y TP del broker
     print("master.despachador.demo() OK")
 
 

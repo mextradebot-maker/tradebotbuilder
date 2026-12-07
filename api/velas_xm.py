@@ -3,10 +3,8 @@
 Protegido con X-MTB-Service-Key (MTB_SERVICE_KEY). Body:
   {"simbolo": "EURUSD", "serie": "15m"|"1H", "velas": [{"ts": <epoch s UTC>, "o":..,"h":..,"l":..,"c":..,"v":..}, ...]}
 
-Las velas se guardan en el almacen (upsert, igual que las de Dukascopy) y, si la ultima es la vela que acaba de
-cerrar, la serie se marca al dia: el refresco la calcula de inmediato, sin esperar los ~2 min de publicacion de
-Dukascopy ni descargar nada. Dukascopy sigue siendo la fuente del historial: en la siguiente sincronizacion vuelve a
-bajar las ultimas velas y las sobrescribe con sus valores (diferencias de precio minimas entre brokers).
+Las velas se guardan en el almacen (upsert) y, si la ultima es la vela que acaba de cerrar, la serie se marca al
+dia: el refresco la calcula de inmediato, en segundos. XM es la unica fuente de velas del sistema.
 No calcula nada aqui: el calculo es del proceso de refresco, fuera del proceso HTTP.
 """
 
@@ -19,7 +17,7 @@ import pandas as pd
 log = logging.getLogger(__name__)
 PASOS = {"15m": pd.Timedelta(minutes=15), "1H": pd.Timedelta(hours=1)}
 MAX_VELAS = 10
-MAX_ANTIGEDAD = pd.Timedelta(days=2)  # el colector solo manda lo reciente; el historial es de Dukascopy
+MAX_ANTIGEDAD = pd.Timedelta(days=2)  # el colector solo manda lo reciente; el historial lo carga cargar_historial_xm.py
 TOLERANCIA_RELOJ = pd.Timedelta(seconds=5)
 
 
@@ -74,15 +72,15 @@ def procesar(payload: dict, headers: dict, ahora=None, almacen=None, simbolos=No
     paso = PASOS[serie]
     try:
         almacen.guardar(simbolo, serie, df)
-        if hasattr(almacen, "FUENTE"):  # el almacen real (los dobles de prueba no lo tienen)
-            try:  # espejo en velas_xm y D en curso: si falla no debe tumbar el flujo en vivo
+        if hasattr(almacen, "T_VELAS"):  # el almacen real (los dobles de prueba no lo tienen)
+            try:  # D en curso y cobertura: si falla no debe tumbar el flujo en vivo
                 from conectividad import historial_xm
-                historial_xm.tras_guardar(simbolo, serie, df, ya_en_xm=almacen.FUENTE == "xm")
+                historial_xm.tras_guardar(simbolo, serie, df)
             except Exception:
-                log.warning("historial XM: espejo de %s %s fallo", simbolo, serie, exc_info=True)
+                log.warning("historial XM: D en curso de %s %s fallo", simbolo, serie, exc_info=True)
         cierre = ahora.floor(paso)
         al_dia = bool(df.index[-1] >= cierre - paso)  # trae la vela que acaba de cerrar
-        # solo se marca al dia una serie que ya tiene cobertura registrada: sin ella, Dukascopy hace su carga normal
+        # solo se marca al dia una serie que ya tiene cobertura registrada: sin ella, la carga del historial (cargar_historial_xm.py) la registra al cerrar
         if al_dia and almacen.carga(simbolo, serie) is not None:
             almacen.registrar_carga(simbolo, serie, df.index[0], df.index[-1], cierre + almacen.MARGEN_PUBLICACION)
         else:

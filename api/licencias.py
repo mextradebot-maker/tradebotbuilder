@@ -25,7 +25,7 @@ Todo falla cerrado: sin BD, sin MTB_ADMIN_KEY o con datos incompletos → no se 
 import hmac
 import os
 
-from conectividad.riesgo import PCT_MAX_SL, dimensionar
+from conectividad.riesgo import dimensionar, techo_pct, tope_riesgo
 
 _CAMPOS_LOTES = ("balance", "riesgo_pct", "entrada", "stop", "tick_size", "tick_value", "vol_min", "vol_max", "vol_step")
 
@@ -91,8 +91,11 @@ def procesar_auth(datos: dict, headers: dict) -> tuple[int, dict]:
             if d["tick_size"] <= 0:
                 raise ValueError("tick_size inválido")
             costo = abs(d["entrada"] - d["stop"]) / d["tick_size"] * d["tick_value"]
-            lotaje = dimensionar(d["balance"], min(d["riesgo_pct"] / 100.0, PCT_MAX_SL), costo, d["vol_min"], d["vol_max"], d["vol_step"],
-                                 pct_tope=PCT_MAX_SL)  # sin temporalidad en el payload: tope conservador del 2 %
+            pct = min(d["riesgo_pct"] / 100.0, techo_pct(d["balance"]))  # el alumno elige su riesgo (sin techo con >= $300; 10 % por debajo)
+            rm = datos.get("riesgo_max_pct")
+            # sin temporalidad en el payload: tope de la regla con SL (2 %); sube con capital < $300 o con el riesgo que pidio el alumno
+            tope = tope_riesgo("Scalping 15m", d["balance"], pct, None if rm in (None, "") else float(rm) / 100.0)
+            lotaje = dimensionar(d["balance"], pct, costo, d["vol_min"], d["vol_max"], d["vol_step"], pct_tope=tope)
         except (TypeError, ValueError) as e:
             return 400, {"autorizado": False, "motivo": f"datos de lotes inválidos: {e}"}
         cuerpo.update(lotes=lotaje.lotes, viable=lotaje.viable, motivo_lotes=lotaje.motivo,
@@ -358,12 +361,22 @@ def demo() -> None:
         st, body = procesar_auth(con_lotes, {"Authorization": "Bearer MTB-BUENO"})
         assert st == 200 and body["lotes"] == 0.10 and body["viable"], body
 
-        # riesgo_pct por encima del 2% se recorta al 2%: $10,000 × 2% / $1,000 = 0.20, no 0.50
+        # el alumno elige su riesgo (antes se recortaba al 2 %): $10,000 × 5% / $1,000 = 0.50; con >= $300 ya no hay techo: 20% → 2.00
         st, body = procesar_auth({**con_lotes, "riesgo_pct": 5.0}, {"Authorization": "Bearer MTB-BUENO"})
-        assert st == 200 and body["lotes"] == 0.20, body
+        assert st == 200 and body["lotes"] == 0.50, body
+        st, body = procesar_auth({**con_lotes, "riesgo_pct": 20.0}, {"Authorization": "Bearer MTB-BUENO"})
+        assert st == 200 and body["lotes"] == 2.00, body
 
+        # $50 con oro (SL $10 = $1,000 por lote): el lote minimo arriesgaria 20 % > techo 10 % -> no viable, pide $100
         st, body = procesar_auth({**con_lotes, "balance": 50}, {"Authorization": "Bearer MTB-BUENO"})
-        assert st == 200 and body["lotes"] == 0.0 and not body["viable"], body
+        assert st == 200 and body["lotes"] == 0.0 and not body["viable"] and body["capital_minimo"] > 50, body
+        # $50 con EURUSD, SL 30 pips ($300 por lote): lote minimo = $3 = 6 % -> viable (se opera desde $50)
+        eur = {**con_lotes, "balance": 50, "entrada": 1.1050, "stop": 1.1020, "tick_size": 0.00001}
+        st, body = procesar_auth(eur, {"Authorization": "Bearer MTB-BUENO"})
+        assert st == 200 and body["viable"] and body["lotes"] == 0.01, body
+        # el alumno fija su tope en 3 %: ese lote minimo ya no cabe
+        st, body = procesar_auth({**eur, "riesgo_max_pct": 3.0}, {"Authorization": "Bearer MTB-BUENO"})
+        assert st == 200 and not body["viable"], body
 
         os.environ.pop("MTB_SERVICE_KEY", None)
         assert gate_setups({}, {}) is None  # transición: abierto sin clave configurada

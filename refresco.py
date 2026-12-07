@@ -1,7 +1,7 @@
 """Refresco de snapshots SMC dentro del servicio (reemplaza el cron n8n de 180 llamadas HTTP).
 
 Las combinaciones pendientes se procesan por prioridad (vela más corta primero) en un pool pequeño de
-hilos (ThreadPoolExecutor): el cálculo cuesta ~1 s de CPU y el resto es esperar la descarga de Dukascopy,
+hilos (ThreadPoolExecutor): el cálculo cuesta ~1 s de CPU y el resto es esperar la lectura de Postgres,
 así que los hilos solapan la espera de red sin el RAM de procesos. REFRESCO_HILOS fija el tamaño (por
 defecto 6; 1 = en serie, sin pool, para depurar). REFRESCO_WORKERS se lee solo como alias obsoleto.
 
@@ -180,7 +180,7 @@ def _avisar_master(simbolo: str, temporalidad: str, body: dict) -> None:
     (master/despachador.py). Nunca propaga un fallo: el analisis sigue aunque el Master no responda."""
     try:
         from master.despachador import RepoPg, recibir_oportunidades, recibir_tendencia_swing_express, vigentes
-        confirmados = vigentes(body.get("setups_confirmados") or [], body.get("velas"), body.get("ref_cierre"))
+        confirmados = vigentes(body.get("setups_confirmados") or [], body.get("velas"), body.get("ref_cierre"), temporalidad)
         if confirmados:
             recibir_oportunidades(RepoPg(), simbolo, temporalidad, confirmados, body.get("ref_ts"), body.get("ref_cierre"))
         if temporalidad in ("Swing (S)", "Swing (M)"):

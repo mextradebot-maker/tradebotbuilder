@@ -31,4 +31,4 @@ Register-ScheduledTask `
 Start-ScheduledTask -TaskName $TASK_NAME
 Write-Host "OK - tarea '$TASK_NAME' registrada y arrancada."
 Write-Host "Verifica con: Get-ScheduledTask -TaskName '$TASK_NAME' | Get-ScheduledTaskInfo"
-Write-Host "Para apagarlo (el servidor sigue con Dukascopy): Stop-ScheduledTask -TaskName '$TASK_NAME'; Disable-ScheduledTask -TaskName '$TASK_NAME'"
+Write-Host "Para apagarlo (las velas dejan de actualizarse): Stop-ScheduledTask -TaskName '$TASK_NAME'; Disable-ScheduledTask -TaskName '$TASK_NAME'"

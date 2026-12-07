@@ -68,6 +68,7 @@ RUTA_HOTMART = "/api/v1/hotmart"
 RUTA_VELAS_XM = "/api/v1/velas-xm"
 RUTA_VELAS_XM_CARGA = "/api/v1/velas-xm/carga"
 RUTA_GRAFICA = "/api/v1/grafica"
+RUTA_ORDENES_MASTER = "/api/v1/ordenes-master"
 RUTA_LEADS = "/api/v1/leads"
 RUTA_AFILIADOS = "/api/v1/afiliados"
 RUTA_MAYORDOMO = "/api/v1/mayordomo"  # + /estado (GET) y /chat /perfil /comprar /verificar /admin /pagos (POST)
@@ -103,10 +104,22 @@ class handler(BaseHTTPRequestHandler):
             from api.grafica import procesar as procesar_grafica
 
             status, body = procesar_grafica(qs, dict(self.headers))
+        elif ruta == RUTA_ORDENES_MASTER:
+            from api.ordenes_master import procesar as procesar_ordenes_master
+
+            status, body = procesar_ordenes_master(qs, dict(self.headers))
         elif ruta == RUTA_REPORTE:
             from api.reporte import procesar_reporte
 
-            status, body = procesar_reporte(dict(self.headers))
+            status, body = procesar_reporte(dict(self.headers), qs)
+        elif ruta == "/api/calendario-mercado":
+            from master.calendario import calendario
+
+            status, body = 200, calendario()
+        elif ruta == "/api/setups-ahora":
+            from api.reporte import procesar_publico
+
+            status, body = procesar_publico()
         elif ruta == RUTA_MIS_LICENCIAS:
             from api.alumnos import procesar_mis_licencias
 
@@ -222,6 +235,8 @@ class handler(BaseHTTPRequestHandler):
             from api.master import procesar_pulso
 
             status, body = procesar_pulso(payload, dict(self.headers))
+            if status not in (200, 401, 403):
+                print(f"[master/pulso] HTTP {status} {str(body)[:160]}", flush=True)  # rastro en los logs de EasyPanel para cruzar con los avisos del robot
         elif ruta == RUTA_MASTER_ACEPTAR:
             from api.master import procesar_aceptar_post
 

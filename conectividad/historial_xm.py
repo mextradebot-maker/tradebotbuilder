@@ -1,10 +1,9 @@
 """Historial de velas de XM (MT5) en las tablas velas_xm / velas_carga_xm.
 
 Lo llena el cargador del VPS (cargar_historial_xm.py) por lotes con POST /api/v1/velas-xm/carga; el colector en vivo
-(colector_velas.py -> api/velas_xm.py) lo mantiene al dia (espejo mientras la fuente activa sea Dukascopy). El diario (D)
-no existe en XM con la misma hora de cierre: se arma aqui desde el 1H, con dias UTC (cierre 00:00 UTC, igual que el
-almacen de Dukascopy); semanal y mensual se derivan del D al leer, como siempre (almacen.DERIVADAS).
-La fuente que lee el motor se elige con MTB_VELAS_FUENTE=xm (conectividad/almacen.py); sin eso nada de esto se lee.
+(colector_velas.py -> api/velas_xm.py) lo mantiene al dia. El diario (D) no existe en XM con la misma hora de cierre:
+se arma aqui desde el 1H, con dias UTC (cierre 00:00 UTC); semanal y mensual se derivan del D al leer
+(almacen.DERIVADAS). Es la unica fuente de velas del motor (conectividad/almacen.py).
 `spread` = puntos del broker por vela (0 = XM no lo guardo en esa epoca).
 """
 import logging
@@ -17,7 +16,7 @@ log = logging.getLogger(__name__)
 PASOS = {"15m": pd.Timedelta(minutes=15), "1H": pd.Timedelta(hours=1)}
 MAX_VELAS_LOTE = 10000
 TOLERANCIA_RELOJ = pd.Timedelta(seconds=5)
-T_VELAS, T_CARGA = "velas_xm", "velas_carga_xm"  # fijas: este modulo nunca depende de MTB_VELAS_FUENTE
+T_VELAS, T_CARGA = "velas_xm", "velas_carga_xm"
 COLS = ["open", "high", "low", "close", "volume"]
 _AGG = {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
 
@@ -63,7 +62,7 @@ def derivar_diario(h1: pd.DataFrame) -> pd.DataFrame:
     return h1[COLS].resample("1D", label="left", closed="left").agg(_AGG).dropna(subset=["open"])
 
 
-def preparar_mt5(rates: pd.DataFrame, serie: str, ahora: pd.Timestamp) -> tuple[pd.DataFrame, dict]:
+def preparar_mt5(rates: pd.DataFrame, serie: str, ahora: pd.Timestamp, recortar: bool = True) -> tuple[pd.DataFrame, dict]:
     """Filas crudas de mt5.copy_rates_* (time, open, high, low, close, tick_volume, spread) -> velas listas para enviar:
     UTC, sin la vela aun abierta, alineadas, high/low corregidos para contener open/close, sin duplicados y recortadas al
     inicio real (inicio_real). Devuelve (DataFrame open/high/low/close/volume/spread, descartes por motivo)."""
@@ -82,7 +81,8 @@ def preparar_mt5(rates: pd.DataFrame, serie: str, ahora: pd.Timestamp) -> tuple[
     desc["invalidas"] = n - len(d)
     d = d.assign(high=d[["open", "high", "close"]].max(axis=1), low=d[["open", "low", "close"]].min(axis=1))
     n = len(d)
-    d = inicio_real(d)
+    if recortar:  # con una ventana corta (--desde) no hay "principio ralo" que recortar
+        d = inicio_real(d)
     desc["recortadas_al_inicio"] = n - len(d)
     desc["enviar"] = len(d)
     return d.astype("float64"), desc
@@ -191,11 +191,9 @@ def cerrar(simbolo: str) -> dict:
     return out
 
 
-def tras_guardar(simbolo: str, serie: str, df: pd.DataFrame, ya_en_xm: bool) -> None:
-    """Llamada por api.velas_xm tras guardar velas en vivo: espeja a velas_xm si la fuente activa es Dukascopy, mantiene
-    el D del dia en curso y extiende la cobertura si ya existe (nunca la crea: eso solo lo hace cerrar())."""
-    if not ya_en_xm:
-        guardar_lote(simbolo, serie, df)
+def tras_guardar(simbolo: str, serie: str, df: pd.DataFrame) -> None:
+    """Llamada por api.velas_xm tras guardar velas en vivo: mantiene el D del dia en curso y extiende la cobertura si
+    ya existe (nunca la crea: eso solo lo hace cerrar())."""
     if serie == "1H":
         actualizar_diario(simbolo, df.index[0])
     with _get_conn() as conn:

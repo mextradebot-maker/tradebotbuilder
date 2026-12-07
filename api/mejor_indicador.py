@@ -24,7 +24,7 @@ DIRECCION_A_LONG_SHORT = {"compra": "long", "venta": "short"}
 def procesar(payload: dict) -> tuple[int, dict]:
     simbolo = payload.get("simbolo")
     if not simbolo:
-        return 400, {"error": f"falta 'simbolo' (uno de {list(SIMBOLOS)} o un instrumento crudo de dukascopy_python.instruments)"}
+        return 400, {"error": f"falta 'simbolo' (uno de {list(SIMBOLOS)})"}
 
     direccion = payload.get("direccion")
     if direccion not in DIRECCION_A_LONG_SHORT:

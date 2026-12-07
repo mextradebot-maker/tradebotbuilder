@@ -55,6 +55,24 @@
 //| retira la escalera/trailing que la v1.17 (regla 5, 2 oct) les      |
 //| ponia. Su salida: TP del motor, cierre forzado -3% y el cierre     |
 //| ordenado por el Master. Exclusivo de Swing: el resto no cambia.    |
+//| ENTRADA A MERCADO EN DIARIO (v1.27, 25 nov 2026): si el servidor   |
+//| manda modo_entrada="mercado" (hoy solo Diario) el robot entra al   |
+//| precio actual con el mismo stop y TP del setup, en vez de una orden|
+//| limite que casi nunca se llenaba. Los lotes se reducen para que el |
+//| riesgo en $ sea el planeado aunque el precio ya se alejara de la   |
+//| entrada del setup; si el stop o el TP ya quedaron del lado         |
+//| equivocado, la orden se rechaza. Swing (S)/(M) siguen en limite.   |
+//| PULSO RESISTENTE (v1.26, 25 nov 2026): un fallo pasajero del       |
+//| servidor (502/503/404/1003 de Cloudflare) se reintenta una vez a   |
+//| los 3 s en vez de esperar un minuto, y el aviso trae un trozo de   |
+//| la respuesta para saber quien la dio (API, proxy o Cloudflare).    |
+//| SWING SIN CIERRE FORZADO (v1.25, decision de Ricardo 25 nov 2026):|
+//| el -3% del capital era muy corto para Swing. Las posiciones de     |
+//| Swing (S)/(M) del motor SMC ya NO se cierran por perdida maxima:   |
+//| aguantan el drawdown hasta el TP (o el cierre que ordene el        |
+//| Master). Sin SL ni cierre forzado, su unica cota es la liquidacion |
+//| del broker. Swing Express conserva el freno (su comentario lleva   |
+//| "-SE"): es su unica proteccion. Diario y el resto no cambian.      |
 //| MONTO A OPERAR (v1.18, ficha de descarga 3 oct 2026): InpCapital  |
 //| > 0 limita el capital al menor entre ese monto y el balance (lote,|
 //| cierre forzado -3% y R de Swing). 0 = balance de la cuenta.       |
@@ -66,7 +84,7 @@
 //| REINTENTO (v1.16): si /api/setups falla por red o HTTP 5xx, se    |
 //| reintenta cada 60s dentro de la misma vela.                       |
 //|                                                                    |
-//| AJUSTE DE PRECIO (v1.14): el motor usa el feed de Dukascopy; en   |
+//| AJUSTE DE PRECIO (v1.14): el motor usa las velas de XM; en        |
 //| algunos simbolos el broker cotiza distinto (WTI: XM OILCash va    |
 //| ~$3 arriba del futuro). La API manda el cierre de su ultima vela  |
 //| 15m (ref_ts/ref_cierre); el EA compara con el cierre de SU broker |
@@ -85,7 +103,7 @@
 //| ordenes pendientes y no opera hasta que el servidor lo reautorice.|
 //+------------------------------------------------------------------+
 #property copyright "MexTradeBot"
-#property version   "1.24"
+#property version   "1.28"
 #property strict
 
 #define MTB_ROBOT_ID "seguidor-smc"   // id del robot en la licencia -- fijo, no editable por el cliente
@@ -210,6 +228,15 @@ bool EsSwingSM()
    return TimeframeEsperado(InpTemporalidad, tf) && (tf == PERIOD_W1 || tf == PERIOD_MN1);
 }
 
+// v1.28 (decision de Ricardo 6 dic 2026): con un monto a operar de CAPITAL_SIN_STOP o mas (USD), NINGUNA estrategia lleva stop loss,
+// ni stop de emergencia, ni cierre forzado -3 %, ni breakeven/trailing (que mueven el stop): solo el take profit y el cierre que
+// ordene el Master. Por debajo de ese monto todo sigue como antes. Swing (S)/(M) ya era asi sin importar el monto.
+#define CAPITAL_SIN_STOP 300.0
+bool SinStop()
+{
+   return EsSwingSM() || CapitalEfectivo() >= CAPITAL_SIN_STOP;
+}
+
 // "Diario" es exclusiva de Vela de Medianoche (ver TimeframeEsperado); las demas estrategias nunca la usan
 bool EsVelaMedianoche()
 {
@@ -268,7 +295,7 @@ void OnTick()
    if(!AutorizarOrden(direccion, entrada, stop, lotes)) return;
 
    // Swing (S)/(M): sin SL en la orden -- la salida la gestionan las reglas de swing
-   double sl_orden = EsSwingSM() ? 0.0 : stop;
+   double sl_orden = SinStop() ? 0.0 : stop;
    if(ColocarOrdenPendiente(tipo, entrada, sl_orden, tp, lotes))
       g_ultima_entrada_operada = entrada_motor;
 }
@@ -416,7 +443,7 @@ void MasterPulso()
 {
    string estado = StringFormat(
       "{\"balance\":%.2f,\"equity\":%.2f,\"pnl_hoy\":%.2f,\"racha\":%d,\"riesgo_abierto_pct\":%.4f,\"posiciones\":%d,\"pendientes\":%d,\"riesgo_pct\":%.4f,"
-      + "\"tick_size\":%.10f,\"tick_value\":%.10f,\"vol_min\":%.4f,\"vol_max\":%.4f,\"vol_step\":%.4f,\"version\":\"1.24\"}",
+      + "\"tick_size\":%.10f,\"tick_value\":%.10f,\"vol_min\":%.4f,\"vol_max\":%.4f,\"vol_step\":%.4f,\"version\":\"1.27\"}",
       CapitalEfectivo(), AccountInfoDouble(ACCOUNT_EQUITY), PnlHoy(), RachaPerdidas(), RiesgoAbiertoPct(), CountPositions(), CountOrdenesPendientes(),
       EsSwingSM() ? InpRiskPercentSwing : InpRiskPercent,
       SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE), SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE),
@@ -432,6 +459,14 @@ void MasterPulso()
    StringToCharArray(payload, datos, 0, StringLen(payload));
    ResetLastError();
    int status = WebRequest("POST", InpMasterUrl, headers, 10000, datos, respuesta, headers_respuesta);
+   if(status == 404 || status == 429 || status >= 500)
+   {
+      // v1.26: fallo pasajero del servidor o del proxy -> un reintento a los 3 s (el pulso es idempotente: los acks se reenvian)
+      Sleep(3000);
+      ArrayFree(respuesta);
+      ResetLastError();
+      status = WebRequest("POST", InpMasterUrl, headers, 10000, datos, respuesta, headers_respuesta);
+   }
    string cuerpo = CharArrayToString(respuesta);
    if(status == -1)
    {
@@ -445,7 +480,10 @@ void MasterPulso()
    }
    if(status != 200)
    {
-      MasterAviso("MASTER: el servidor respondio HTTP " + IntegerToString(status) + " -- se reintenta en el siguiente pulso");
+      string resto = cuerpo;
+      StringReplace(resto, "\r", " ");
+      StringReplace(resto, "\n", " ");
+      MasterAviso("MASTER: el servidor respondio HTTP " + IntegerToString(status) + " (" + StringSubstr(resto, 0, 120) + ") -- se reintenta en el siguiente pulso");
       return;
    }
    SalirStandby();
@@ -481,6 +519,9 @@ void MasterPulso()
    ExtraerCampoStringDesde(cuerpo, "estrategia", pos, estrategia); // opcional -- "" si el servidor no lo manda (version vieja)
    bool es_swing_express = (estrategia == "swing_express");
    bool es_vela_medianoche = (estrategia == "vela_medianoche");
+   string modo_entrada = "";
+   ExtraerCampoStringDesde(cuerpo, "modo_entrada", pos, modo_entrada); // opcional -- "" con un servidor viejo => limite
+   bool es_mercado = (modo_entrada == "mercado") && !es_swing_express && !es_vela_medianoche;
    if(orden_id == g_master_orden_id) return;       // reentrega de una orden que ya procese
    g_master_orden_id = orden_id;
 
@@ -522,12 +563,44 @@ void MasterPulso()
       MasterAck(orden_id, "rechazada", "geometria invalida");
       return;
    }
+   if(es_mercado)
+   {
+      // v1.27: entrada a mercado con el stop y TP del setup; lotes ajustados al riesgo planeado
+      bool largo = (direccion == "long");
+      double px = SymbolInfoDouble(_Symbol, largo ? SYMBOL_ASK : SYMBOL_BID);
+      double riesgo_real = MathAbs(px - stop);
+      if(px <= 0 || (largo ? (stop >= px) : (stop <= px)) || (tp > 0 && (largo ? (tp <= px) : (tp >= px))))
+      {
+         MasterAck(orden_id, "rechazada", "el precio ya paso el stop o el TP del setup");
+         return;
+      }
+      double paso = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+      double vmin = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+      double lotes_m = MathMin(lotes, lotes * riesgo / riesgo_real);
+      if(paso > 0) lotes_m = MathFloor(lotes_m / paso + 1e-9) * paso;
+      if(lotes_m < vmin)
+      {
+         MasterAck(orden_id, "rechazada", "el precio esta demasiado lejos de la entrada: con el stop del setup el lote seria menor al minimo");
+         return;
+      }
+      double tp_m = (tp > 0) ? tp : (largo ? px + InpTakeProfitR * riesgo_real : px - InpTakeProfitR * riesgo_real);
+      double sl_m = SinStop() ? 0.0 : stop;
+      if(ColocarOrdenMercadoConStop(largo ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, lotes_m, sl_m, tp_m))
+      {
+         g_ultima_entrada_operada = entrada_motor;
+         Print("MASTER: orden ", orden_id, " colocada (mercado) -- ", direccion, " ", _Symbol, " ", lotes_m, " lotes (servidor ", lotes, ")");
+         MasterAck(orden_id, "colocada", "");
+      }
+      else
+         MasterAck(orden_id, "rechazada", "el broker rechazo la orden");
+      return;
+   }
    bool tp_ok = (tp > 0) && ((direccion == "long") ? (tp > entrada) : (tp < entrada));
    // Vela de Medianoche: sin TP (la salida es el cierre a las 7h que ordena el Master, o el stop de emergencia)
    double tp_final = es_vela_medianoche ? 0.0
                    : (tp_ok ? tp : ((direccion == "long") ? entrada + InpTakeProfitR * riesgo : entrada - InpTakeProfitR * riesgo));
    ENUM_ORDER_TYPE tipo = es_vela_medianoche ? ORDER_TYPE_BUY_STOP : ((direccion == "long") ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT);
-   double sl_orden = EsSwingSM() ? 0.0 : stop; // Swing (S)/(M): sin SL en la orden; vela_medianoche SI lleva su stop real
+   double sl_orden = SinStop() ? 0.0 : stop; // sin SL en Swing (S)/(M) y con monto >= CAPITAL_SIN_STOP; vela_medianoche lleva su stop de emergencia solo por debajo de ese monto
    datetime vencimiento = es_vela_medianoche ? VencimientoVelaMedianoche() : 0;
 
    if(ColocarOrdenPendiente(tipo, entrada, sl_orden, tp_final, lotes, vencimiento))
@@ -882,7 +955,7 @@ bool ColocarOrdenMercado(ENUM_ORDER_TYPE tipo, double lots)
    request.tp             = 0.0;
    request.deviation      = 50;
    request.magic          = InpMagicNumber;
-   request.comment        = InpComment;
+   request.comment        = InpComment + "-SE";   // v1.25: marca de Swing Express (conserva el cierre forzado en Swing)
    request.type_filling   = FillingDelSimbolo(_Symbol);
 
    if(!OrderSend(request, result))
@@ -892,6 +965,36 @@ bool ColocarOrdenMercado(ENUM_ORDER_TYPE tipo, double lots)
    }
    g_ultimo_ticket = (long)result.order;
    Print("Orden a mercado colocada (Swing Express): ", EnumToString(tipo), " | Precio: ", request.price, " | Lotes: ", lots);
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| ORDEN A MERCADO CON SL/TP (v1.27, Diario)                          |
+//+------------------------------------------------------------------+
+bool ColocarOrdenMercadoConStop(ENUM_ORDER_TYPE tipo, double lots, double sl, double tp)
+{
+   MqlTradeRequest request = {};
+   MqlTradeResult  result  = {};
+
+   request.action        = TRADE_ACTION_DEAL;
+   request.symbol        = _Symbol;
+   request.volume        = lots;
+   request.type          = tipo;
+   request.price         = (tipo == ORDER_TYPE_BUY) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK) : SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   request.sl            = NormalizeDouble(sl, _Digits);
+   request.tp            = NormalizeDouble(tp, _Digits);
+   request.deviation     = 50;
+   request.magic         = InpMagicNumber;
+   request.comment       = InpComment;
+   request.type_filling  = FillingDelSimbolo(_Symbol);
+
+   if(!OrderSend(request, result))
+   {
+      Print("ERROR al colocar orden a mercado: ", GetLastError());
+      return false;
+   }
+   g_ultimo_ticket = (long)result.order;
+   Print("Orden a mercado colocada: ", EnumToString(tipo), " | Precio: ", request.price, " | SL: ", sl, " | TP: ", tp, " | Lotes: ", lots);
    return true;
 }
 
@@ -962,6 +1065,7 @@ void CancelarOrdenesPendientes(bool solo_vencidas)
 //+------------------------------------------------------------------+
 void CerrarPorPerdidaMaxima()
 {
+   if(CapitalEfectivo() >= CAPITAL_SIN_STOP) return; // v1.28: sin cierre forzado con monto >= CAPITAL_SIN_STOP (ni siquiera Swing Express)
    // ponytail: capital = balance actual; con una posicion por EA es el balance al abrir,
    // salvo que otro EA de la misma cuenta cierre operaciones en medio.
    double limite = -CapitalEfectivo() * InpPerdidaMaxPct / 100.0;
@@ -969,6 +1073,8 @@ void CerrarPorPerdidaMaxima()
    {
       ulong ticket = PositionGetTicket(i);
       if(ticket == 0 || !PositionSelectByTicket(ticket) || PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;
+      // v1.25: Swing (S)/(M) del motor SMC aguanta el drawdown (sin cierre forzado); Swing Express ("-SE") lo conserva
+      if(EsSwingSM() && StringFind(PositionGetString(POSITION_COMMENT), "-SE") < 0) continue;
       double perdida = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
       if(perdida > limite) continue;
 
@@ -998,7 +1104,7 @@ void CerrarPorPerdidaMaxima()
 //+------------------------------------------------------------------+
 void MoverBreakeven()
 {
-   if(EsSwingSM()) return; // v1.22: Swing (S)/(M) NUNCA llevan SL -- ni al abrir ni despues; solo TP, salida por estructura y cierre forzado
+   if(SinStop()) return; // v1.22: Swing (S)/(M) NUNCA llevan SL; v1.28: tampoco ninguna estrategia con monto >= CAPITAL_SIN_STOP (breakeven/trailing moverian un SL que no existe)
    if(EsVelaMedianoche()) return; // Vela de Medianoche: sin breakeven ni trailing -- stop de emergencia fijo y cierre a las 7h
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {

@@ -2,7 +2,7 @@
 
 Une las reglas de la mejora de trading del 29 oct (codigo/mtb_tools/riesgo.py: tope de perdida diaria, riesgo abierto,
 frenos por racha y por drawdown) con el protocolo de racha del diseno V2 (mitad de riesgo tras 3 perdidas seguidas).
-Los lotes siguen saliendo de conectividad.riesgo.dimensionar (regla unica, 2 % maximo): aqui solo se decide SI se abre
+Los lotes siguen saliendo de conectividad.riesgo.dimensionar (regla unica; el alumno elige su riesgo, tope absoluto 10 %): aqui solo se decide SI se abre
 y con que fraccion del riesgo. Una salida nunca pasa por aqui. Un freno (halt) solo lo levanta una persona
 (POST /api/v1/master/admin accion reanudar).
 

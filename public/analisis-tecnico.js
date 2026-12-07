@@ -404,7 +404,7 @@
       '<div class="at-stage"><div class="at-chart" id="atChart"></div><div class="at-legend" aria-live="off"></div><div class="at-hint" hidden></div>' +
       '<div class="at-float" role="toolbar" aria-label="Estilo del dibujo seleccionado">' + PALETA.map(function (c) { return '<button type="button" class="at-sw" data-c="' + c + '" aria-pressed="false" aria-label="Color" style="background:' + (c === 'texto' ? 'var(--mt-text)' : c) + '"></button>'; }).join('') + '<button type="button" class="at-btn" data-ac="borrarsel" title="Eliminar dibujo" aria-label="Eliminar dibujo">' + svg('borrar') + '</button></div>' +
       '<div class="at-estado" hidden></div><div class="at-tv"></div></div></div>' +
-      '<div class="at-bottom">' + RANGOS.map(function (r) { return '<button type="button" class="at-btn" data-rango="' + r[1] + '">' + r[0] + '</button>'; }).join('') + '<span style="margin-left:auto">Velas cerradas · hora UTC · datos Dukascopy</span></div>';
+      '<div class="at-bottom">' + RANGOS.map(function (r) { return '<button type="button" class="at-btn" data-rango="' + r[1] + '">' + r[0] + '</button>'; }).join('') + '<span style="margin-left:auto">Velas cerradas · hora UTC · datos XM</span></div>';
     cont.appendChild(root);
     E = { root: root, chartEl: $('#atChart', root), leyendaEl: $('.at-legend', root), estadoEl: $('.at-estado', root), pistaEl: $('.at-hint', root), flotante: $('.at-float', root), selSim: $('#atSim', root),
       simbolo: cfg.simbolo, tf: cfg.tf, tipo: cfg.tipo, inds: cfg.inds, capas: cfg.capas, iman: cfg.iman, log: cfg.log, herr: 'cursor', color: PALETA[0],

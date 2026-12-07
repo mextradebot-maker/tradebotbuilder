@@ -204,6 +204,7 @@ document.addEventListener('click', function(ev){
     .then(function(){ b.disabled = false; b.textContent = texto; });
 });
 
+mtbCargarOportunidades();
 var savedSession = null;
 try { savedSession = JSON.parse(localStorage.getItem('mtb_user_session')); } catch(e){}
 
@@ -359,11 +360,61 @@ function proximaActualizacionTexto(){
   return 'Analisis mas reciente: ' + hhUltimo + ':00. El catalogo se actualiza 3 veces al dia (00:00, 08:00 y 13:00). Proxima actualizacion aproximada: ' + hhProximo + ':00. Conecta tu cuenta y opera antes de esa hora para operar con la tendencia vigente.';
 }
 function nombreRobotLegible(r){ return esc(String(r).replace(/\\_/g, '_')); }
+/* Oportunidades primero (igual que el sitio principal): lo que tiene setup operable ahora (GET /api/setups-ahora) va primero.
+   Solo Diario y Swing: 15m, 30m, 1H y 4H no mostraron ventaja y no se listan. Se revisa cada minuto (cada vela nueva trae setups nuevos). */
+window.MTB_OPORT = null; window.MTB_OPORT_DET = {}; window.MTB_OPORT_FIRMA = null; window.MTB_FILAS_CATALOGO = null;
+function mtbOp(f, porSimbolo){ var o = window.MTB_OPORT; return o && ((!porSimbolo && o[f.simbolo + '|' + f.temporalidad]) || (porSimbolo && o[f.simbolo])) ? 0 : 1; }
+function mtbMejoresPorSimbolo(filas){
+  var mejor = {};
+  (filas || []).forEach(function(f){
+    if (f.aplica === false) return;
+    var a = {}; Object.keys(f).forEach(function(k){ a[k] = f[k]; });
+    a.temporalidad_recomendada = f.temporalidad;
+    var prev = mejor[f.simbolo], op = mtbOp(f) === 0, opPrev = !!prev && mtbOp(prev) === 0;
+    var gana = !prev || (op && !opPrev) || (op === opPrev && ((a.viable && (!prev.viable || a.expectativa_r > prev.expectativa_r)) || (!a.viable && !prev.viable && a.n_setups > prev.n_setups)));
+    if (gana) mejor[f.simbolo] = a;
+  });
+  return Object.keys(mejor).map(function(k){ return mejor[k]; });
+}
+function mtbPedirCatalogo(){
+  return fetch('/api/catalogo').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
+    window.MTB_FILAS_CATALOGO = d.activos_todos || [];
+    return { robots: [], activos_todos: mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO) };
+  });
+}
+function mtbSoloOportunidades(activos){ return (activos || []).filter(function(a){ return window.MTB_OPORT !== null && mtbOp(a, true) === 0; }); }
+function mtbTextoSinOportunidades(){ return window.MTB_OPORT === null ? 'Buscando oportunidades...' : 'No hay oportunidades vigentes en este momento. Aparecerán aquí cuando cierre una vela con un setup válido.'; }
+function mtbCargarOportunidades(){
+  fetch('/api/setups-ahora').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){
+    var firma = JSON.stringify((d.setups || []).map(function(x){ return [x.simbolo, x.temporalidad, x.direccion, x.entrada, x.stop]; }).concat((d.vela_medianoche || []).map(function(c){ return c.simbolo; })));
+    if (window.MTB_OPORT !== null && window.MTB_OPORT_FIRMA === firma) return;
+    window.MTB_OPORT_FIRMA = firma; mtbResumenState.ahora = d;
+    var s = {}, det = {}, mk = function(k){ return det[k] = det[k] || { setups: [], vela: false }; };
+    (d.setups || []).forEach(function(x){ s[x.simbolo + '|' + x.temporalidad] = 1; s[x.simbolo] = 1; mk(x.simbolo).setups.push(x); });
+    (d.vela_medianoche || []).forEach(function(c){ s[c.simbolo] = 1; mk(c.simbolo).vela = true; });
+    window.MTB_OPORT = s; window.MTB_OPORT_DET = det;
+    if (window.MTB_FILAS_CATALOGO) {
+      if (mtbCatalogoCache) mtbCatalogoCache.activos_todos = mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO);
+      if (mtbActivosCache) mtbActivosCache.activos_todos = mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO);
+      if (mtbTopCache) mtbTopCache.activos_todos = mtbMejoresPorSimbolo(window.MTB_FILAS_CATALOGO);
+    }
+    if (mtbCatalogoCache) try { renderCatalogo(); } catch (e) {}
+    if (mtbActivosCache) try { renderActivosAnalizados(); } catch (e) {}
+    if (mtbTopCache) try { renderCatalogoTopLevel(); } catch (e) {}
+    if (document.getElementById('resumenContenido')) try { renderResumen(mtbResumenState.datos); } catch (e) {}
+  }).catch(function(){});
+}
+setInterval(function(){ if (!document.hidden) mtbCargarOportunidades(); }, 60000);
 function badgeActivo(a){
+  var op = window.MTB_OPORT_DET && window.MTB_OPORT_DET[a.simbolo];
+  if (op) {
+    var txt = op.setups.length ? op.setups.map(function(x){ return esc(x.temporalidad) + ' / ' + (x.direccion === 'compra' ? 'Compra' : 'Venta'); }).join(', ') : 'Vela de Medianoche';
+    return '<span class="mtb-badge" style="background:var(--viable-bg);color:var(--viable)">Oportunidad viable &middot; ' + txt + '</span>';
+  }
   if (a.viable) {
     return '<span class="mtb-badge" style="background:var(--viable-bg);color:var(--viable)">Recomendado &middot; ' + esc(a.temporalidad_recomendada) + ' / ' + (a.direccion === 'compra' ? 'Compra' : 'Venta') + '</span>';
   }
-  return '<span class="mtb-badge" style="background:var(--no-viable-bg);color:var(--no-viable)">Sin datos suficientes</span>';
+  return '<span class="mtb-badge" style="background:var(--no-viable-bg);color:var(--no-viable)">Sin oportunidad ahora</span>';
 }
 var CATEGORIA_POR_SIMBOLO = {
   EURUSD:'FOREX', GBPUSD:'FOREX', USDJPY:'FOREX', AUDUSD:'FOREX', USDCAD:'FOREX', USDCHF:'FOREX', NZDUSD:'FOREX',
@@ -439,38 +490,21 @@ function cargarCatalogo(){
   var cont = document.getElementById('catalogoContenido');
   document.getElementById('catalogoFrescura').textContent = proximaActualizacionTexto();
   cont.textContent = 'Cargando catalogo...';
-  fetch('/webhook/panel-alumnos-robots', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ clave: MTB_CLAVE, accion: 'catalogo' }) })
-    .then(function(r){ return r.json(); })
+  mtbPedirCatalogo()
     .then(function(data){ mtbCatalogoCache = data; renderCatalogo(); })
     .catch(function(){ cont.textContent = 'No se pudo cargar el catalogo. Intenta de nuevo mas tarde.'; });
 }
 function renderCatalogo(){
   var data = mtbCatalogoCache;
   var cont = document.getElementById('catalogoContenido');
-  var viables = (data.activos_todos || []).filter(function(a){ return a.viable; });
-  var noViables = (data.activos_todos || []).filter(function(a){ return !a.viable; });
+  var viables = mtbSoloOportunidades(data.activos_todos);
   var html = '';
-  html += '<h3 class="font-bold text-slate-800 mb-2">Robots aprobados</h3>';
-  if (!data.robots || data.robots.length === 0) {
-    html += '<p class="text-sm text-slate-400 mb-4">Por ahora no hay robots pre-armados. Usa la pestana Personalizado.</p>';
-  } else {
-    html += '<div class="space-y-2 mb-5">' + data.robots.map(function(r){
-      return '<div class="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2"><div class="min-w-0"><div class="font-semibold text-slate-800 text-sm break-all">' + nombreRobotLegible(r.robot) + '</div><div class="text-xs text-slate-500">' + esc(r.simbolo) + ' &middot; ' + esc(r.tipo) + ' &middot; riesgo ' + esc(r.riesgo) + '</div></div><button class="mtb-btn bg-green-500 text-white text-sm font-semibold px-3 py-1.5 rounded-lg shrink-0" data-descargar-robot="' + esc(r.robot) + '">Descargar</button></div>';
-    }).join('') + '</div>';
-  }
-  html += '<h3 class="font-bold text-slate-800 mb-2">Activos monitoreados</h3>';
-  html += renderActivosAgrupados('catalogo', viables, function(a){
+  html += '<h3 class="font-bold text-slate-800 mb-2">Oportunidades vigentes (' + viables.length + ')</h3>';
+  if (!viables.length) html += '<p class="text-sm text-slate-500">' + mtbTextoSinOportunidades() + '</p>';
+  else html += renderActivosAgrupados('catalogo', viables, function(a){
     return '<div class="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2"><div class="font-semibold text-slate-800 text-sm">' + esc(a.simbolo) + ' <span class="text-slate-400 font-normal">' + esc(a.nombre) + '</span></div>' + badgeActivo(a) + '</div>';
   });
-  if (noViables.length > 0) {
-    html += '<button id="verTodosBtn" type="button" class="mtb-btn text-sm text-slate-500 underline mt-3">Ver todos los activos (' + noViables.length + ' sin datos suficientes)</button>';
-    html += '<div id="noViablesLista" class="hidden space-y-2 mt-2">' + noViables.map(function(a){
-      return '<div class="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2"><div class="font-semibold text-slate-800 text-sm">' + esc(a.simbolo) + ' <span class="text-slate-400 font-normal">' + esc(a.nombre) + '</span></div>' + badgeActivo(a) + '</div>';
-    }).join('') + '</div>';
-  }
   cont.innerHTML = html;
-  var verTodosBtn = document.getElementById('verTodosBtn');
-  if (verTodosBtn) { verTodosBtn.addEventListener('click', function(){ document.getElementById('noViablesLista').classList.toggle('hidden'); }); }
   cont.querySelectorAll('[data-descargar-robot]').forEach(function(btn){
     btn.addEventListener('click', function(){ descargarArchivo({ accion: 'robot_catalogo', robotElegido: btn.getAttribute('data-descargar-robot') }).then(function(res){ if (res && res.descargado === false) { alert((res && res.error) || 'No se pudo descargar. Intenta de nuevo.'); } }).catch(function(){ alert('No se pudo descargar. Intenta de nuevo.'); }); });
   });
@@ -503,16 +537,15 @@ var mtbActivosCache = null;
 function cargarActivosAnalizados(){
   var cont = document.getElementById('activosContenido');
   cont.textContent = 'Cargando activos...';
-  fetch('/webhook/panel-alumnos-robots', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ clave: MTB_CLAVE, accion: 'catalogo' }) })
-    .then(function(r){ return r.json(); })
+  mtbPedirCatalogo()
     .then(function(data){ mtbActivosCache = data; renderActivosAnalizados(); })
     .catch(function(){ cont.textContent = 'No se pudo cargar. Intenta de nuevo mas tarde.'; });
 }
 function renderActivosAnalizados(){
   var data = mtbActivosCache;
   var cont = document.getElementById('activosContenido');
-  var activos = (data.activos_todos || []).filter(function(a){ return a.viable; });
-  if (activos.length === 0) { cont.innerHTML = '<p class="text-sm text-slate-400">No hay activos con datos suficientes todavia.</p>'; return; }
+  var activos = mtbSoloOportunidades(data.activos_todos);
+  if (activos.length === 0) { cont.innerHTML = '<p class="text-sm text-slate-500">' + mtbTextoSinOportunidades() + '</p>'; return; }
   cont.innerHTML = renderActivosAgrupados('activos', activos, function(a){
     return '<div class="border border-slate-200 rounded-lg px-3 py-2"><div class="flex items-center justify-between"><div class="font-semibold text-slate-800 text-sm">' + esc(a.simbolo) + '</div>' + badgeActivo(a) + '</div><div class="flex gap-2 mt-2"><button class="mtb-btn bg-green-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg" data-rapido="' + esc(a.simbolo) + '">Descarga rapida</button><button class="mtb-btn bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg" data-personalizar="' + esc(a.simbolo) + '">Personalizar</button></div></div>';
   });
@@ -527,37 +560,29 @@ function renderActivosAnalizados(){
   });
   vincularPaginacion(cont, renderActivosAnalizados);
 }
+var mtbTopCache = null;
 function cargarCatalogoTopLevel(){
   var cont = document.getElementById('catalogoTopContenido');
   cont.textContent = 'Cargando catalogo...';
-  fetch('/webhook/panel-alumnos-robots', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ clave: MTB_CLAVE, accion: 'catalogo' }) })
-    .then(function(r){ return r.json(); })
-    .then(function(data){
-      var todos = data.activos_todos || [];
-      var viables = todos.filter(function(a){ return a.viable; });
-      var noViables = todos.filter(function(a){ return !a.viable; });
-      var html = '<p class="text-xs text-slate-400 mb-3">' + viables.length + ' activos recomendados de ' + todos.length + ' monitoreados en total.</p>';
-      html += '<div class="space-y-2">' + viables.map(function(a){
-        return '<div class="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2"><div class="font-semibold text-slate-800 text-sm">' + esc(a.simbolo) + ' <span class="text-slate-400 font-normal">' + esc(a.nombre) + '</span></div>' + badgeActivo(a) + '</div>';
-      }).join('') + '</div>';
-      if (noViables.length > 0) {
-        html += '<button id="verTodosTopBtn" type="button" class="mtb-btn text-sm text-slate-500 underline mt-3">Ver todos los activos (' + noViables.length + ' sin datos suficientes)</button>';
-        html += '<div id="noViablesTopLista" class="hidden space-y-2 mt-2">' + noViables.map(function(a){
-          return '<div class="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2"><div class="font-semibold text-slate-800 text-sm">' + esc(a.simbolo) + ' <span class="text-slate-400 font-normal">' + esc(a.nombre) + '</span></div>' + badgeActivo(a) + '</div>';
-        }).join('') + '</div>';
-      }
-      cont.innerHTML = html;
-      var verTodosTopBtn = document.getElementById('verTodosTopBtn');
-      if (verTodosTopBtn) { verTodosTopBtn.addEventListener('click', function(){ document.getElementById('noViablesTopLista').classList.toggle('hidden'); }); }
-    })
+  mtbPedirCatalogo()
+    .then(function(data){ mtbTopCache = data; renderCatalogoTopLevel(); })
     .catch(function(){ cont.textContent = 'No se pudo cargar el catalogo. Intenta de nuevo mas tarde.'; });
+}
+function renderCatalogoTopLevel(){
+  var cont = document.getElementById('catalogoTopContenido');
+  var viables = mtbSoloOportunidades(mtbTopCache.activos_todos);
+  var html = '<p class="text-xs text-slate-400 mb-3">' + viables.length + ' oportunidades vigentes ahora.</p>';
+  html += viables.length ? '<div class="space-y-2">' + viables.map(function(a){
+    return '<div class="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2"><div class="font-semibold text-slate-800 text-sm">' + esc(a.simbolo) + ' <span class="text-slate-400 font-normal">' + esc(a.nombre) + '</span></div>' + badgeActivo(a) + '</div>';
+  }).join('') + '</div>' : '<p class="text-sm text-slate-500">' + mtbTextoSinOportunidades() + '</p>';
+  cont.innerHTML = html;
 }
 function cargarPersonalizado(){
   var cont = document.getElementById('personalizadoContenido');
   var simboloInicial = window.mtbSimboloPreseleccionado || '';
   cont.innerHTML = '<form id="personalizadoForm" class="space-y-3">' +
     '<div><label class="text-sm font-semibold text-slate-700">Simbolo</label><input required name="simbolo" value="' + esc(simboloInicial) + '" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 uppercase" /></div>' +
-    '<div><label class="text-sm font-semibold text-slate-700">Tipo</label><select name="tipoRobot" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option>Scalping 15m</option><option>Scalping 30m</option><option selected>Intraday 1H</option><option>Intraday 4H</option><option>Intraday D</option><option>Swing (S)</option><option>Swing (M)</option></select></div>' +
+    '<div><label class="text-sm font-semibold text-slate-700">Tipo</label><select name="tipoRobot" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option selected>Intraday D</option><option>Swing (S)</option><option>Swing (M)</option></select></div>' +
     '<div><label class="text-sm font-semibold text-slate-700">Riesgo</label><select name="riesgo" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option>Bajo</option><option>Medio</option><option>Alto</option></select></div>' +
     '<div><label class="text-sm font-semibold text-slate-700">Capital</label><select name="capital" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option value="300">$300 - $500</option><option value="500">$500 - $1,000</option><option value="1000">$1,000 - $3,000</option><option value="3000">$3,000+</option></select></div>' +
     '<button type="submit" class="mtb-btn w-full bg-green-500 text-white font-bold py-2.5 rounded-lg">Entregar</button>' +
@@ -649,7 +674,7 @@ function cargarValidaciones(){
       '</div>' +
       '<form id="validacionesForm" class="space-y-3">' +
         '<div><label class="text-sm font-semibold text-slate-700">Simbolo</label><input required name="simbolo" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 uppercase" /></div>' +
-        '<div><label class="text-sm font-semibold text-slate-700">Temporalidad</label><select name="temporalidad" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option>Scalping 15m</option><option>Scalping 30m</option><option selected>Intraday 1H</option><option>Intraday 4H</option><option>Intraday D</option><option>Swing (S)</option><option>Swing (M)</option></select></div>' +
+        '<div><label class="text-sm font-semibold text-slate-700">Temporalidad</label><select name="temporalidad" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option selected>Intraday D</option><option>Swing (S)</option><option>Swing (M)</option></select></div>' +
         camposDireccion +
         '<div><label class="text-sm font-semibold text-slate-700">Dias de historico</label><select name="dias" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option value="90">90</option><option value="180">180</option><option value="365" selected>365</option><option value="730">730</option></select></div>' +
         '<button type="submit" class="mtb-btn w-full bg-green-500 text-white font-bold py-2.5 rounded-lg">Correr backtest</button>' +
@@ -726,8 +751,10 @@ function rankClass(r){
   return 'plain';
 }
 function verdictBadgeHtml(v){
-  if (v === 'RECOMENDABLE' || v === 'recomendable') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
-  if (v === 'NO_RECOMENDABLE' || v === 'no_recomendable') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  v = String(v || '').toUpperCase().replace(/_/g, ' ');
+  if (v === 'RECOMENDABLE') return '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Expectativa positiva</span>';
+  if (v === 'NO RECOMENDABLE') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'Expectativa negativa</span>';
+  if (v === 'NO VALIDA') return '<span class="mtb-verdict v-norec">' + mtbI('x') + 'No válida para esta temporalidad</span>';
   return '<span class="mtb-verdict v-insuf">' + mtbI('alert') + 'Pocas señales históricas</span>';
 }
 function tarjetaResumenHtml(a){
@@ -740,7 +767,8 @@ function tarjetaResumenHtml(a){
   var rTot = (a.r_total != null) ? (String(a.r_total).includes('R') ? esc(a.r_total) : esc(a.r_total) + 'R') : 'N/D';
   var setups = (a.n_setups != null) ? esc(a.n_setups) + ' setups' : '0 setups';
   var desc = esc(a.descripcion_larga || 'Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días.');
-  var verd = verdictBadgeHtml(a.veredicto || 'INSUFICIENTE');
+  var opd = window.MTB_OPORT_DET && window.MTB_OPORT_DET[a.simbolo];
+  var verd = opd ? '<span class="mtb-verdict v-rec">' + mtbI('check') + 'Oportunidades viables</span>' : verdictBadgeHtml(a.veredicto || 'INSUFICIENTE');
   var chipRiesgo = riesgoChip(a.riesgo || a.riesgo_nivel || 'Medio');
 
   return '<div class="mtb-asset-card">' +
@@ -809,8 +837,8 @@ function renderResumen(data){
 
   if (modo === 'general') {
     // 1. VISTA GENERAL: resultados reales del backtest
-    var bt = mtbResumenBacktest();
-    html += bt.kpis;
+    var bt = { detalle: '' };
+    html += mtbSetupsAhora();
 
     // Fila 2: Accesos Directos (3 Cards)
     html += '<div class="mb-6">' +
@@ -846,7 +874,7 @@ function renderResumen(data){
     html += mtbHtmlOperacionVivo();
   } else if (modo === 'tarjetas') {
     // 2. VISTA TARJETAS POR ACTIVO SPEC
-    var list = (data && data.tarjetas) || [];
+    var list = ((data && data.tarjetas) || []).filter(function(a){ return a.aplica !== false && window.MTB_OPORT !== null && mtbOp(a, true) === 0; });
 
     var pag = mtbResumenState.paginaTarjetas || 1;
     var porPag = mtbResumenState.porPaginaTarjetas || 6;
@@ -904,6 +932,18 @@ function cambiarPaginaTarjetas(pag){
   mtbResumenState.paginaTarjetas = pag;
   renderResumen(mtbResumenState.datos);
 }
+// Setups operables hoy (GET /api/setups-ahora): solo Diario y Swing; lo intradia no se presenta como oportunidad
+function mtbSetupsAhora(){
+  var a = mtbResumenState.ahora;
+  if (!a) { mtbResumenState.ahora = 'cargando'; mtbCargarOportunidades(); a = 'cargando'; }
+  var caja = function(cuerpo){ return '<div class="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-3 mb-6"><h2 class="text-base font-extrabold text-slate-800">Setups disponibles ahora</h2>' + cuerpo + '</div>'; };
+  if (a === 'cargando') return caja('<p class="text-slate-400 text-sm">Cargando...</p>');
+  var fila = function(s){ var compra = s.direccion === 'compra'; return '<tr><td class="py-2 pr-2 font-bold text-slate-800">' + esc(s.simbolo) + '</td><td class="py-2 px-2">' + esc(s.temporalidad) + '</td><td class="py-2 px-2 font-bold ' + (compra ? 'text-emerald-600' : 'text-rose-600') + '">' + esc(s.direccion) + '</td><td class="py-2 px-2 text-right font-mono">' + s.entrada + '</td><td class="py-2 px-2 text-right font-mono">' + s.stop + '</td><td class="py-2 px-2 text-right font-mono">' + (s.tp == null ? '-' : s.tp) + '</td><td class="py-2 pl-2 text-right font-mono">' + (s.distancia_pct == null ? '-' : s.distancia_pct + '%') + '</td></tr>'; };
+  var setups = a.setups || [];
+  var tabla = setups.length ? '<div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-600"><thead class="text-[11px] uppercase text-slate-400 border-b border-slate-200"><tr><th class="py-2 pr-2">Activo</th><th class="py-2 px-2">Temporalidad</th><th class="py-2 px-2">Dirección</th><th class="py-2 px-2 text-right">Entrada</th><th class="py-2 px-2 text-right">Stop</th><th class="py-2 px-2 text-right">Objetivo</th><th class="py-2 pl-2 text-right">Distancia al precio</th></tr></thead><tbody class="divide-y divide-slate-100">' + setups.map(fila).join('') + '</tbody></table></div>' : '<p class="text-sm text-slate-500">No hay setups de Diario o Swing con entrada vigente en este momento. Se actualiza solo con cada vela nueva.</p>';
+  var vm = a.vela_medianoche && a.vela_medianoche.length ? '<p class="text-xs text-slate-600"><strong>Vela de Medianoche, candidatos de hoy:</strong> ' + a.vela_medianoche.map(function(c){ return esc(c.simbolo) + ' (nivel ' + c.nivel_pdh + ')'; }).join(', ') + '</p>' : '';
+  return caja(tabla + vm + '<p class="text-[11px] text-slate-400">' + esc(a.aviso) + '</p>');
+}
 // Vista general: resultados reales del backtest del motor por activo y estrategia (GET /api/catalogo)
 function cargarResultadosBacktest(){
   mtbResumenState.backtest = 'cargando';
@@ -930,7 +970,7 @@ function mtbResumenBacktest(){
   var caja = function(titulo, valor, nota, clase){ return '<div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-1.5"><div class="text-xs font-bold text-slate-400 uppercase tracking-wide">' + titulo + '</div><div class="text-2xl font-extrabold font-mono tracking-tight ' + (clase || 'text-slate-800') + '">' + valor + '</div><div class="text-xs text-slate-500">' + nota + '</div></div>'; };
   var kpis = '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
     caja('Activos analizados', Object.keys(simbolos).length, medidas.length + ' de ' + filas.length + ' combinaciones activo &middot; estrategia con backtest') +
-    caja('Expectativa positiva', viables.length, 'Al menos 20 setups y expectativa positiva', viables.length ? 'text-emerald-600' : 'text-slate-800') +
+    caja('Expectativa positiva', viables.length, 'Expectativa positiva propia (10+ setups) o respaldada por el conjunto', viables.length ? 'text-emerald-600' : 'text-slate-800') +
     caja('Acierto del backtest', setups ? pct(ganadas / setups) : '-', setups.toLocaleString('es-MX') + ' setups probados en el historico') +
     caja('Expectativa promedio', setups ? fmtR(rTotal / setups) : '-', 'Por operacion, arriesgando 1R &middot; R total ' + fmtR(rTotal), setups ? color(rTotal) : '') +
   '</div>';
