@@ -1,7 +1,7 @@
-"""GET /api/v1/estado-carga — avance de la carga historica (velas_carga) y del backtest largo, para diagnostico.
+"""GET /api/v1/estado-carga — avance de la carga historica de velas XM (velas_carga_xm) y del backtest largo, para diagnostico.
 
 Protegido con X-MTB-Service-Key (MTB_SERVICE_KEY). Solo lectura. Por serie base: desde/hasta cubiertos,
-completa, ultima sincronizacion y profundidad objetivo de carga_historica; por combinacion: cuando se calculo
+completa y ultima sincronizacion; por combinacion: cuando se calculo
 el backtest largo y con cuantas velas.
 """
 
@@ -13,9 +13,10 @@ def _iso(t):
 
 
 def _leer_db() -> tuple[list, list]:
+    from conectividad.almacen import T_CARGA
     from persistencia.conexion import get_conn
     with get_conn() as conn:
-        carga = conn.execute("SELECT simbolo, serie, desde, hasta, completa, actualizado_en FROM velas_carga "
+        carga = conn.execute(f"SELECT simbolo, serie, desde, hasta, completa, actualizado_en FROM {T_CARGA} "
                              "ORDER BY simbolo, serie").fetchall()
         largo = conn.execute("SELECT simbolo, temporalidad, calculado_en, velas FROM backtest_largo "
                              "ORDER BY simbolo, temporalidad").fetchall()
@@ -23,13 +24,10 @@ def _leer_db() -> tuple[list, list]:
 
 
 def armar(carga: list, largo: list, ahora: datetime) -> dict:
-    import carga_historica as ch
     series = []
     for simbolo, serie, desde, hasta, completa, sinc in carga:
-        obj = ch.OBJETIVO.get(serie)
         series.append({"simbolo": simbolo, "serie": serie, "desde": _iso(desde), "hasta": _iso(hasta),
-                       "completa": bool(completa), "sincronizado": _iso(sinc),
-                       "objetivo_desde": _iso(ahora - obj) if obj is not None else None})
+                       "completa": bool(completa), "sincronizado": _iso(sinc)})
     resumen = {}
     for s in series:
         r = resumen.setdefault(s["serie"], {"registradas": 0, "completas": 0})
@@ -64,7 +62,7 @@ def demo() -> None:
     st, b = procesar({"x-mtb-service-key": "sk"}, lambda: (carga, largo))
     assert st == 200 and b["resumen_series"] == {"1H": {"registradas": 1, "completas": 0}, "D": {"registradas": 1, "completas": 1}}
     s = {x["serie"]: x for x in b["series"]}
-    assert s["D"]["objetivo_desde"] is None and s["1H"]["objetivo_desde"] and s["1H"]["desde"].startswith("2020")
+    assert s["1H"]["desde"].startswith("2020") and "objetivo_desde" not in s["1H"]
     assert b["backtest_largo"] == {"total": 1, "ultimo_calculo": t.isoformat(),
                                    "combos": [{"simbolo": "EURUSD", "temporalidad": "Intraday D", "calculado_en": t.isoformat(), "velas": 5000}]}
     print("api.estado_carga.demo() OK")

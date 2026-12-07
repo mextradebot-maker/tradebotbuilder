@@ -7,14 +7,18 @@
           "orden": null | {"orden_id","direccion","entrada","stop","tp","lotes","ref_ts","ref_cierre"}}
        El cuerpo se escribe en el orden y con las llaves que lee el parser minimo del EA ("orden":{...} al final).
   POST /api/v1/master/oportunidad  (servicio) X-MTB-Service-Key  {"simbolo","temporalidad","setups_confirmados":[...],"ref_ts","ref_cierre"}
-  GET/POST /api/v1/master/admin    (admin)    X-Admin-Key: estado | {"accion":"activar|desactivar","licencia_id","simbolo","temporalidad"} | {"accion":"reanudar","cuenta"}
+  GET/POST /api/v1/master/admin    (admin)    X-Admin-Key: estado | {"accion":"activar|desactivar","licencia_id","simbolo","temporalidad","estrategia"} | {"accion":"reanudar","cuenta"}
+       "estrategia" (opcional, solo "activar"): "estructural" (default) | "vela_medianoche" | "swing_express" -- crea/reactiva el robot con esa estrategia; sin ella, preserva la que ya tenia (en temporalidad "Diario", sin ella = "vela_medianoche").
 
 El Master solo entrega ordenes si MASTER_ACTIVO=1 en el entorno del servidor (apagado por defecto: los robots siguen con su
 camino de siempre, /api/setups a la vela nueva). Sin el interruptor, el pulso igual registra que el robot esta vivo.
 """
+import logging
 import os
 
 from api.licencias import _bearer, _clave_ok, _h, _identidad, _ip, _verificar
+
+_log = logging.getLogger("mtb.master")
 
 _ESTADO = ("balance", "equity", "tick_size", "tick_value", "vol_min", "vol_max", "vol_step")
 
@@ -49,6 +53,7 @@ def procesar_pulso(datos: dict, headers: dict, repo=None) -> tuple[int, dict]:
     try:
         ok, motivo, lic = _verificar(token, cuenta, modo, robot, _ip(headers), {"endpoint": "master_pulso"})
     except Exception as e:  # BD caida: falla cerrado, el robot reintenta en el siguiente pulso
+        _log.exception("pulso: verificacion de licencia fallo (cuenta %s)", cuenta)   # antes el 503 no dejaba rastro en el log del servidor
         return 503, {"ok": False, "motivo": f"cerebro_no_disponible: {type(e).__name__}"}
     if not ok:
         return 403, {"ok": False, "motivo": motivo}
@@ -56,9 +61,15 @@ def procesar_pulso(datos: dict, headers: dict, repo=None) -> tuple[int, dict]:
         r = despachador.pulso(repo or _repo(), lic["id"], cuenta, simbolo, temporalidad, est,
                               datos.get("acks") or [], habilitado=habilitado(), cierre_auto=cierre_auto())
     except Exception as e:
+        _log.exception("pulso: el despachador fallo (cuenta %s, %s %s)", cuenta, simbolo, temporalidad)
         return 503, {"ok": False, "motivo": f"master_no_disponible: {type(e).__name__}"}
+    try:  # el calendario es informativo: si falla (simbolo sin calendario) el pulso sigue igual
+        from master.calendario import estado as _mercado
+        mercado = _mercado(simbolo)
+    except Exception:
+        mercado = None
     # "cierre" antes que "orden": el parser del EA busca cada bloque desde su propia llave
-    return 200, {"ok": True, "estado": r["estado"], "motivos": r["motivos"], "cierre": r.get("cierre"), "orden": r["orden"]}
+    return 200, {"ok": True, "mercado": mercado, "estado": r["estado"], "motivos": r["motivos"], "cierre": r.get("cierre"), "orden": r["orden"]}
 
 
 def procesar_oportunidad(datos: dict, headers: dict, repo=None) -> tuple[int, dict]:
@@ -92,7 +103,10 @@ def procesar_admin(metodo: str, datos: dict, headers: dict, repo=None) -> tuple[
             if accion == "activar" and r.ultima_autorizacion(lic, sim, tf) != "aceptada":
                 return 409, {"error": "sin_autorizacion",
                              "detalle": "El alumno debe aceptar por Telegram antes de activar (pide la autorizacion con accion 'solicitar')."}
-            r.activar(lic, sim, tf, accion == "activar")
+            # estrategia: opcional, p.ej. "swing_express" -- sin ella se preserva la actual (o 'estructural' si es
+            # nueva); en "Diario" sin ella queda 'vela_medianoche' (despachador.estrategia_por_defecto), igual que
+            # en la activacion por Telegram (procesar_aceptar_post), que nunca manda estrategia.
+            r.activar(lic, sim, tf, accion == "activar", datos.get("estrategia"))
             return 200, {"ok": True}
         if accion == "reanudar":
             r.reanudar(int(datos["cuenta"]))
@@ -283,6 +297,11 @@ def demo() -> None:
     repo3.registrar_autorizacion(7, "EURUSD", "Scalping 15m", "rechazada", 555, "h", None, None)    # lo ultimo manda
     assert procesar_admin("POST", act, adm, repo3)[0] == 409
     assert procesar_admin("POST", {**act, "accion": "desactivar"}, adm, repo3)[0] == 200
+    # Vela de Medianoche: activar en "Diario" sin mandar estrategia la deja etiquetada como vela_medianoche
+    repo3.registrar_autorizacion(7, "XAUUSD", "Diario", "aceptada", 555, "h", None, None)
+    act_vm = {"accion": "activar", "licencia_id": 7, "simbolo": "XAUUSD", "temporalidad": "Diario"}
+    assert procesar_admin("POST", act_vm, adm, repo3)[0] == 200
+    assert repo3.robots[(7, "XAUUSD", "Diario")]["estrategia"] == "vela_medianoche"
     # enlaces sin chat (los de antes de la evidencia) ya no activan nada
     from master import aceptacion as _ac
     assert procesar_aceptar_post({"t": _ac.firmar(7, "EURUSD", "Scalping 15m", "activar")}, MemRepo())[0] == 400

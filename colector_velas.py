@@ -2,11 +2,11 @@
 
 Cada 1 s mira, por activo del catalogo y por serie base (15m, 1H), si cerro una vela nueva en el MT5 y, en cuanto
 la ve (segundos), la manda a POST /api/v1/velas-xm. El servidor la guarda y el refresco recalcula el analisis al
-instante, sin esperar los ~2 min de publicacion de Dukascopy. Sin esto todo sigue funcionando por Dukascopy: si el
-colector se detiene, el refresco normal toma el relevo solo.
+instante. XM es la unica fuente de velas: salen solo del almacen y este colector es quien lo mantiene al dia; si se detiene, las fichas se quedan con datos
+viejos (2 dic 2026: 26 dias sin velas). Por eso reconecta solo a MT5 y avisa en el log (ver Colector.necesita_reconexion).
 
-Solo 15m y 1H (de ahi salen 30m y 4H). Diario, semanal y mensual siguen viniendo de Dukascopy: XM abre su vela
-diaria a otra hora y mezclar fuentes cambiaria esas estructuras.
+Solo 15m y 1H (de ahi salen 30m y 4H). El diario se arma en el servidor desde el 1H con dias UTC (XM abre su vela
+diaria a otra hora); semanal y mensual se derivan del diario.
 
 Uso (VPS, desde C:\\MTB):  python colector_velas.py            # corre para siempre
                            python colector_velas.py --seco     # imprime lo que mandaria, sin enviar
@@ -27,6 +27,10 @@ TOLERANCIA_S = 5
 REINTENTO_RAPIDO_S = 2  # mientras se espera una vela que acaba de cerrar
 REINTENTO_LENTO_S = 60  # pasados 2 min sin vela nueva (mercado cerrado): preguntar cada minuto
 VENTANA_RAPIDA_S = 120
+FALLOS_PARA_RECONECTAR = 20  # consultas seguidas en que el MT5 devolvio None (error, no "sin vela nueva")
+RECONEXION_MIN_S = 60  # separacion minima entre reconexiones (evita un bucle si la terminal esta caida)
+AVISO_FALLO_CADA_S = 60  # un mismo aviso de fallo del MT5 como maximo cada minuto
+LATIDO_S = 600  # linea de estado en el log cada 10 min: distingue "vivo y sin velas" de "colgado"
 UA = "MTB-Colector/1.0"  # Cloudflare bloquea el User-Agent por defecto de urllib
 
 
@@ -82,6 +86,23 @@ class Colector:
         self.offset = None
         self.offset_en = 0.0
         self._tf = {"15m": mt5.TIMEFRAME_M15, "1H": mt5.TIMEFRAME_H1}
+        self.fallos = 0  # consultas seguidas con None del MT5 (se reinicia con la primera respuesta valida)
+        self.aviso_en = 0.0  # ultimo aviso de fallo
+        self.proxima_reconexion = 0.0
+        self.enviadas_total = 0
+        self.ultimo_envio = None  # epoch s del ultimo envio aceptado
+
+    def necesita_reconexion(self, ahora_s: float) -> bool:
+        """True si el MT5 lleva FALLOS_PARA_RECONECTAR consultas seguidas devolviendo None y ya paso la espera minima.
+        Antes un None se leia como 'sin vela nueva': con la conexion rota el colector seguia 'Running' sin enviar nada."""
+        if self.fallos < FALLOS_PARA_RECONECTAR or ahora_s < self.proxima_reconexion:
+            return False
+        self.proxima_reconexion = ahora_s + RECONEXION_MIN_S
+        return True
+
+    def latido(self, ahora_s: float) -> str:
+        hace = "nunca" if self.ultimo_envio is None else f"hace {int((ahora_s - self.ultimo_envio) // 60)} min"
+        return f"latido: {self.enviadas_total} series enviadas, ultimo envio {hace}, fallos seguidos del MT5: {self.fallos}"
 
     def calibrar(self, ahora_s: float) -> int:
         """Offset del reloj del servidor: el observado en un tick de BTCUSD (opera 24/7); si no, la regla GMT+2/+3."""
@@ -108,11 +129,22 @@ class Colector:
                 if self.ultimo.get(k, 0) >= cierre - paso or ahora < self.proximo.get(k, 0):
                     continue
                 rates = self.mt5.copy_rates_from_pos(xm, self._tf[serie], 1, VELAS_POR_ENVIO)
+                if rates is None:  # error del MT5 (terminal caida/desconectada), no "sin vela nueva"
+                    self.fallos += 1
+                    if ahora - self.aviso_en >= AVISO_FALLO_CADA_S:
+                        self.aviso_en = ahora
+                        ultimo_error = getattr(self.mt5, "last_error", lambda: None)()
+                        logging.warning("MT5 no devolvio velas de %s %s (fallos seguidos: %d, ultimo error: %s)",
+                                        xm, serie, self.fallos, ultimo_error)
+                else:
+                    self.fallos = 0
                 velas, nuevo = cerradas(rates if rates is not None else [], paso, off, ahora, self.ultimo.get(k))
                 if velas and nuevo >= cierre - paso:
                     if self.enviar(api, serie, velas):
                         self.ultimo[k] = nuevo
                         enviadas += 1
+                        self.enviadas_total += 1
+                        self.ultimo_envio = ahora
                     else:
                         self.proximo[k] = ahora + REINTENTO_RAPIDO_S
                     continue
@@ -137,6 +169,20 @@ def _enviar_http(url: str, clave: str):
     return enviar
 
 
+def conectar(mt5, ruta: str, simbolos) -> bool:
+    """(Re)conecta con la terminal MT5 portable y deja los simbolos en Market Watch (sin eso no llegan velas).
+    Cierra antes cualquier conexion previa: si la terminal se reinicio, la anterior quedo muerta."""
+    try:
+        mt5.shutdown()
+    except Exception:
+        pass
+    if not mt5.initialize(path=ruta, portable=True):
+        return False
+    for xm in simbolos:
+        mt5.symbol_select(xm, True)
+    return True
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     seco, una_vez = "--seco" in sys.argv, "--una-vez" in sys.argv
@@ -146,10 +192,8 @@ def main() -> None:
     from api.catalogo import SIMBOLO_XM
 
     ruta = os.environ.get("COLECTOR_MT5_PATH", r"C:\MT5\cuenta1\terminal64.exe")
-    if not mt5.initialize(path=ruta, portable=True):
+    if not conectar(mt5, ruta, SIMBOLO_XM.values()):
         raise SystemExit(f"No se pudo conectar a la terminal MT5 {ruta}: {mt5.last_error()}")
-    for xm in SIMBOLO_XM.values():
-        mt5.symbol_select(xm, True)  # el simbolo debe estar en Market Watch para recibir velas
     if seco:
         def enviar(simbolo, serie, velas):
             print(simbolo, serie, [(datetime.fromtimestamp(v["ts"], timezone.utc).strftime("%m-%d %H:%M"), v["c"]) for v in velas])
@@ -161,11 +205,23 @@ def main() -> None:
         enviar = _enviar_http(os.environ.get("MTB_API_URL", "https://mextradebot.com.mx") + "/api/v1/velas-xm", clave)
     c = Colector(mt5, dict(SIMBOLO_XM), enviar)
     logging.info("colector de velas activo: %d activos, series %s%s", len(c.simbolos), list(SERIES), " (modo seco)" if seco else "")
+    proximo_latido = time.time() + LATIDO_S
     while True:
         try:
             n = c.pasada()
             if n:
                 logging.info("%d series enviadas", n)
+            ahora = time.time()
+            if c.necesita_reconexion(ahora):
+                logging.error("MT5 no responde (%d consultas seguidas sin datos); reconectando a %s", c.fallos, ruta)
+                if conectar(mt5, ruta, SIMBOLO_XM.values()):
+                    c.fallos = 0
+                    logging.info("reconectado a MT5")
+                else:
+                    logging.error("no se pudo reconectar a MT5 (%s); se reintenta en %d s", mt5.last_error(), RECONEXION_MIN_S)
+            if ahora >= proximo_latido:
+                proximo_latido = ahora + LATIDO_S
+                logging.info(c.latido(ahora))
         except Exception:
             logging.exception("pasada fallo")
         if una_vez:
@@ -196,12 +252,16 @@ def demo() -> None:
     class MT5:
         TIMEFRAME_M15, TIMEFRAME_H1 = 15, 60
 
-        def __init__(self): self.llamadas, self.hay_nueva = [], True
+        def __init__(self): self.llamadas, self.hay_nueva, self.caido = [], True, False
 
         def symbol_info_tick(self, s): return types.SimpleNamespace(time=int(ahora) + off + 1)
 
+        def last_error(self): return (-10004, "IPC timeout")
+
         def copy_rates_from_pos(self, s, tf, pos, n):
             self.llamadas.append((s, tf, pos, n))
+            if self.caido:  # conexion rota con la terminal: el MT5 real devuelve None
+                return None
             if not self.hay_nueva:
                 return rates15[:2] if tf == 15 else []
             if tf == 15:
@@ -229,6 +289,37 @@ def demo() -> None:
     # envio rechazado (red): no se marca enviado y se reintenta
     col2 = Colector(MT5(), {"EURUSD": "EURUSD"}, lambda *a: False, lambda: ahora)
     assert col2.pasada() == 0 and not col2.ultimo
+    # conexion rota: None != "sin vela nueva" -> cuenta fallos, avisa en el log y pide reconectar (una vez por minuto)
+    mt5c, t = MT5(), [ahora]
+    mt5c.caido = True
+    col3 = Colector(mt5c, {"EURUSD": "EURUSD", "BTCUSD": "BTCUSD"}, lambda *a: True, lambda: t[0])
+    pedidas = 0
+    for _ in range(8):  # cada pasada consulta 2 activos x 2 series = 4 fallos; REINTENTO_RAPIDO_S entre consultas
+        assert col3.pasada() == 0
+        if col3.necesita_reconexion(t[0]):
+            pedidas += 1
+        t[0] += REINTENTO_RAPIDO_S + 1
+    assert col3.fallos >= FALLOS_PARA_RECONECTAR and pedidas == 1, (col3.fallos, pedidas)  # solo una dentro del minuto
+    t[0] += RECONEXION_MIN_S
+    assert col3.necesita_reconexion(t[0]) is True  # pasado el minuto, vuelve a pedir
+    # tras reconectar (el MT5 vuelve a contestar) los fallos se reinician con la primera respuesta valida
+    mt5c.caido = False
+    col3.pasada()
+    assert col3.fallos == 0 and not col3.necesita_reconexion(t[0] + 999)
+    assert col3.enviadas_total > 0 and col3.ultimo_envio == t[0]  # y retoma los envios
+    assert "ultimo envio nunca" in Colector(MT5(), {}, None, lambda: ahora).latido(ahora)  # recien arrancado, sin envios
+    assert f"{col.enviadas_total} series enviadas, ultimo envio hace {int((reloj[0] - ahora) // 60)} min" in col.latido(reloj[0])
+    # conectar(): cierra la conexion previa, inicializa en modo portable y deja los simbolos en Market Watch
+    class Mod:
+        def __init__(self, ok=True): self.calls, self.ok = [], ok
+        def shutdown(self): self.calls.append("shutdown")
+        def initialize(self, path, portable): self.calls.append(("init", path, portable)); return self.ok
+        def symbol_select(self, s, v): self.calls.append(("sel", s, v))
+    m = Mod()
+    assert conectar(m, "C:/t.exe", ["EURUSD", "GOLD"]) is True
+    assert m.calls == ["shutdown", ("init", "C:/t.exe", True), ("sel", "EURUSD", True), ("sel", "GOLD", True)], m.calls
+    m = Mod(ok=False)
+    assert conectar(m, "C:/t.exe", ["EURUSD"]) is False and m.calls == ["shutdown", ("init", "C:/t.exe", True)]  # sin symbol_select
     print("colector_velas.demo() OK")
 
 

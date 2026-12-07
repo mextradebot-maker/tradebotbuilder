@@ -91,7 +91,7 @@ Errores:
 1. `reglas.py`: por regla, un caso sintético que cumple y uno que no; cadena EMA 200→50→20→no aplica; R1/R2 marcan `no_aplica` en continuación.
 2. Anti-anticipación: una vela mayor posterior a la confirmación que contradice la señal debe ignorarse.
 3. Backtest: sin llenado si el precio no toca la entrada; invalidación por cierre cancela; TP < 2R se descarta.
-4. Real contra Dukascopy (XAUUSD, EURUSD, cada perfil): todo descarte trae razón, más una **tabla de embudo** (cuántos candidatos elimina cada regla). Si alguna regla deja un perfil en cero, se revisa con Ricardo antes de cerrar la Etapa 1.
+4. Real contra XM (XAUUSD, EURUSD, cada perfil): todo descarte trae razón, más una **tabla de embudo** (cuántos candidatos elimina cada regla). Si alguna regla deja un perfil en cero, se revisa con Ricardo antes de cerrar la Etapa 1.
 
 ## Fuera de alcance (fase siguiente)
 

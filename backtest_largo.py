@@ -167,7 +167,7 @@ def calcular(simbolo: str, temporalidad: str, ahora: datetime | None = None, obt
     from conectividad import TEMPORALIDADES, almacen, obtener_velas
     from motor_smc.reglas import DURACION_VELA
     from motor_smc.setups_v2 import reglas_informativas
-    obtener = obtener or (lambda s, a, b, iv: obtener_velas(s, a, b, iv, solo_almacen=True))  # nunca descarga directa de anios
+    obtener = obtener or (lambda s, a, b, iv: obtener_velas(s, a, b, iv, exigir_cobertura=True))  # solo del almacen de XM
     ahora = ahora or datetime.now(timezone.utc)
     t = TEMPORALIDADES[temporalidad]
     vela, mayor = t["vela"], t["vela_mayor"]
@@ -369,64 +369,32 @@ def demo() -> None:
     assert pausa_tras(1, incremental=True) == PAUSA_INCREMENTAL_S and pausa_tras(4, incremental=True) == 8
     assert _sumar_embudo({"a": {"x": 1, "y": {"z": 2}}}, {"a": {"x": 3, "y": {"z": 1}}}) == {"a": {"x": 4, "y": {"z": 3}}}
 
-    # solo_almacen: sin almacen o sin cobertura lanza y NO hay descarga directa; por defecto todo igual
-    import os
-
-    import dukascopy_python as dp
-    import pandas as _pd
-
+    # exigir_cobertura: sin cobertura registrada lanza RuntimeError (nunca hay otra fuente)
     from conectividad import historico as h
-    descargas = []
-    fetch0 = dp.fetch
-    dp.fetch = lambda *a, **k: descargas.append(a) or _pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
-    ini, fin = ahora - timedelta(days=400), ahora
+    carga0, ini, fin = almacen.carga, ahora - timedelta(days=400), ahora
+    almacen.carga = lambda s, se: None
     try:
-        with get_conn() as conn:
-            conn.execute("DELETE FROM velas_carga WHERE simbolo = 'XAUUSD'")
         try:
-            h.obtener_velas("XAUUSD", ini, fin, dp.INTERVAL_HOUR_1, solo_almacen=True)
+            h.obtener_velas("XAUUSD", ini, fin, "1H", exigir_cobertura=True)
             raise AssertionError("debio lanzar: el almacen no cubre")
         except RuntimeError:
             pass
-        assert descargas == [], "solo_almacen no debe bajar historia de Dukascopy"
-        h._ALMACEN_FALLA[0] = time.monotonic() + 60  # almacen en pausa
-        try:
-            h.obtener_velas("XAUUSD", ini, fin, dp.INTERVAL_HOUR_1, solo_almacen=True)
-            raise AssertionError("debio lanzar: almacen en pausa")
-        except RuntimeError:
-            pass
-        assert descargas == []
-        h.obtener_velas("XAUUSD", ini, fin, dp.INTERVAL_HOUR_1)  # por defecto: cae a la descarga directa como siempre
-        assert len(descargas) == 1
-        h._ALMACEN_FALLA[0] = 0.0
-        url = os.environ.pop("DATABASE_URL")
-        try:
-            h.obtener_velas("XAUUSD", ini, fin, dp.INTERVAL_HOUR_1, solo_almacen=True)
-            raise AssertionError("debio lanzar: sin BD")
-        except RuntimeError:
-            pass
-        assert len(descargas) == 1
-        os.environ["DATABASE_URL"] = url
-        h.obtener_velas("XAUUSD", ini, fin, dp.INTERVAL_HOUR_1)  # por defecto sin cambios: el almacen baja la ventana y la guarda
-        assert len(descargas) == 2
     finally:
-        dp.fetch = fetch0
-        h._ALMACEN_FALLA[0] = 0.0
-        os.environ.setdefault("DATABASE_URL", "")
-    # calcular usa por defecto solo_almacen=True para base y mayor
+        almacen.carga = carga0
+    # calcular usa por defecto exigir_cobertura=True para base y mayor
     import conectividad as _c
     llamadas_kw = []
     orig_ov = _c.obtener_velas
     _c.obtener_velas = lambda s, a, b, iv, **kw: llamadas_kw.append(kw) or (_ for _ in ()).throw(RuntimeError("x"))
     try:
         with get_conn() as conn:
-            conn.execute("DELETE FROM velas_carga WHERE simbolo = 'TSTLARGO'")
+            conn.execute("DELETE FROM velas_carga_xm WHERE simbolo = 'TSTLARGO'")
         almacen.registrar_carga("TSTLARGO", "15m", ahora - 4 * ANIO, ahora)
         try:
             calcular("TSTLARGO", "Scalping 15m", ahora)
         except RuntimeError:
             pass
-        assert llamadas_kw == [{"solo_almacen": True}], llamadas_kw
+        assert llamadas_kw == [{"exigir_cobertura": True}], llamadas_kw
     finally:
         _c.obtener_velas = orig_ov
 
@@ -452,7 +420,7 @@ def demo() -> None:
                          {"15m": "15min", "1H": "1h", "D": "1D", "S": "7D", "M": "30D"}[paso])
 
     with get_conn() as conn:
-        for tabla in ("velas_carga", "backtest_largo"):
+        for tabla in ("velas_carga_xm", "backtest_largo"):
             conn.execute(f"DELETE FROM {tabla} WHERE simbolo = %s", (sim,))
     almacen.registrar_carga(sim, "15m", ahora - 3 * ANIO - timedelta(days=30), ahora)
     almacen.registrar_carga(sim, "1H", ahora - 15 * ANIO, ahora)
@@ -531,7 +499,7 @@ def demo() -> None:
     finally:
         st.procesar, st.desde_snapshot = orig
     with get_conn() as conn:
-        for tabla in ("velas_carga", "backtest_largo"):
+        for tabla in ("velas_carga_xm", "backtest_largo"):
             conn.execute(f"DELETE FROM {tabla} WHERE simbolo = %s", (sim,))
     print("backtest_largo.demo() OK")
 

@@ -6,7 +6,7 @@
 
 **Architecture:** Módulos nuevos `motor_smc/reglas.py` (una función pura por regla) y `motor_smc/setups_v2.py` (candidatos + evaluación + embudo). El detector viejo (`setup_ob_fvg.detectar_setups`) queda intacto: lo siguen usando los EA, T-01, `backtest_direccion`, `comparar_indicadores` y el modo sombra de la Etapa 2 necesita los dos motores. `backtesting/backtest.py` gana `simular_v2`/`backtest_v2`. `api/setups.py` agrega `respuesta["motor_v2"]` envuelto en try/except.
 
-**Tech Stack:** Python 3.12+, pandas, `smartmoneyconcepts` (ya instalado en `.venv`), `dukascopy_python`. Pruebas en el estilo del repo: función `demo()` con `assert` al final de cada módulo, ejecutada con `python -m`.
+**Tech Stack:** Python 3.12+, pandas, `smartmoneyconcepts` (ya instalado en `.venv`), `velas XM`. Pruebas en el estilo del repo: función `demo()` con `assert` al final de cada módulo, ejecutada con `python -m`.
 
 **Spec:** `docs/superpowers/specs/2026-09-28-motor-smc-v2-design.md` (léelo antes de empezar).
 
@@ -31,7 +31,7 @@
 | `motor_smc/setups_v2.py` | Crear | Candidatos de reversión y continuación, `evaluar`, `detectar_setups_v2`, `embudo` |
 | `backtesting/backtest.py` | Modificar | `reporte` ignora `sin_llenar`; `simular_v2`, `backtest_v2` |
 | `api/setups.py` | Modificar | Descarga temporalidad mayor y agrega `respuesta["motor_v2"]` (modo sombra) |
-| `backtesting/embudo_v2.py` | Crear | Corrida real contra Dukascopy: tabla de embudo por símbolo × perfil |
+| `backtesting/embudo_v2.py` | Crear | Corrida real contra XM: tabla de embudo por símbolo × perfil |
 
 ---
 
@@ -715,7 +715,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 - [ ] **Step 1: Agregar las pruebas al final de `demo()` en `backtesting/backtest.py`**
 
-`demo()` actual descarga Dukascopy; las pruebas nuevas son sintéticas y van **al inicio** de `demo()` (antes de `ohlc = obtener_velas(...)`) para que fallen rápido:
+`demo()` actual descarga XM; las pruebas nuevas son sintéticas y van **al inicio** de `demo()` (antes de `ohlc = obtener_velas(...)`) para que fallen rápido:
 
 ```python
     # ── v2 (sintético, sin red) ──
@@ -833,7 +833,7 @@ def backtest_v2(ohlc: pd.DataFrame, setups: pd.DataFrame) -> dict:
 - [ ] **Step 4: Correr y verificar que pasa**
 
 Run: `PYTHONIOENCODING=utf-8 .venv/Scripts/python -m backtesting.backtest`
-Expected: imprime `backtest v2 OK` y después `backtesting.backtest.demo() OK — XAUUSD H1 2020-2024...` (la parte vieja descarga Dukascopy; tarda ~1 min)
+Expected: imprime `backtest v2 OK` y después `backtesting.backtest.demo() OK — XAUUSD H1 2020-2024...` (la parte vieja descarga XM; tarda ~1 min)
 
 - [ ] **Step 5: Commit**
 
@@ -881,7 +881,7 @@ Y en la parte que prueba sin temporalidad, después de `assert "setups_confirmad
 - [ ] **Step 2: Correr y verificar que falla**
 
 Run: `PYTHONIOENCODING=utf-8 .venv/Scripts/python -m api.setups`
-Expected: FAIL con `KeyError: 'motor_v2'` (necesita red: descarga Dukascopy, ~1–2 min). Si Postgres local no está configurado, `_persistencia` queda en `None` y corre en fresco — es lo esperado.
+Expected: FAIL con `KeyError: 'motor_v2'` (necesita red: descarga XM, ~1–2 min). Si Postgres local no está configurado, `_persistencia` queda en `None` y corre en fresco — es lo esperado.
 
 - [ ] **Step 3: Implementar**
 
@@ -896,7 +896,7 @@ from motor_smc import analizar, detectar_setups, obtener_tendencia
 por:
 
 ```python
-import dukascopy_python as dp
+import velas XM as dp
 
 from backtesting.backtest import backtest_direccion, backtest_v2
 from conectividad import SIMBOLOS, TEMPORALIDAD_A_INTERVALO, obtener_velas
@@ -987,7 +987,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - [ ] **Step 1: Crear el script**
 
 ```python
-"""Corrida real del motor v2 contra Dukascopy — spec 2026-09-28, Pruebas punto 4.
+"""Corrida real del motor v2 contra XM — spec 2026-09-28, Pruebas punto 4.
 
 Imprime, por símbolo × perfil, cuántos candidatos hay de cada tipo, cuántos elimina cada
 regla y cuántos quedan válidos, más el backtest de los válidos. No exige un número de

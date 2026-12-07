@@ -26,8 +26,8 @@ concreta encima de esa detección — el setup "cacería de liquidez + MSB + FVG
 
 ## Datos históricos
 
-`conectividad.historico.obtener_velas("XAUUSD", inicio, fin)` — vía `dukascopy-python`
-(reemplaza TickStory, Plan de construcción §Paso 1b). Devuelve un DataFrame ya
+`conectividad.historico.obtener_velas("XAUUSD", inicio, fin)` — lee del almacén las velas de XM, la única fuente del
+sistema (el colector del VPS las mantiene al día). Devuelve un DataFrame ya
 compatible con `motor_smc.analizar()`, sin transformar nada:
 
 ```python
@@ -121,8 +121,8 @@ no basta con crear el archivo.
 - `POST /api/analizar` — body `{"ohlc": [...], "swing_length"?, "ventana_fvg"?}`
   → `{"setups": [...]}`. Analiza OHLC ya provisto.
 - `GET/POST /api/setups?simbolo=XAUUSD&dias=90` → `{"simbolo", "velas", "setups": [...]}`.
-  Trae los datos históricos él mismo (dukascopy) y corre el motor completo —
-  para consumidores (como n8n) que no pueden llamar a `dukascopy-python`
+  Lee las velas de XM él mismo (del almacén) y corre el motor completo —
+  para consumidores (como n8n) que no pueden leer la base de datos
   directamente por HTTP.
 
 ## Self-checks
