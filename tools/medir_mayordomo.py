@@ -321,6 +321,7 @@ def demo() -> None:
     filas, motivo = correr(sel, "claude-haiku-5-5", cli, max_usd=0.0005)
     assert motivo and "max-usd" in motivo and 0 < len(filas) < 56
     pc = peor_caso("claude-sonnet-5-5", 56)
+    assert pc["tokens_out"] == 56 * 4 * 4000, pc  # peor caso con MAX_TOKENS=4000 (sale de api.mayordomo.MAX_TOKENS)
     assert pc["llamadas"] == 224 and pc["usd"] > peor_caso("claude-haiku-5-5", 56)["usd"] > 0
     assert pc["usd"] > resumir(correr(sel, "claude-sonnet-5-5", cliente_simulado())[0])["costo_total"]  # la cota cubre la corrida simulada
 

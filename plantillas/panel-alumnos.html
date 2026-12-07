@@ -1015,7 +1015,7 @@ function cargarResumen(forzar){
    Todo texto del modelo, del alumno o del libro de creditos entra al DOM con textContent, nunca como HTML. */
 (function(){
 // Refleja la constante del servidor (mensajes gratis de bienvenida); /estado no la devuelve.
-var GRATIS_INCLUIDOS = 30, MAX_MENSAJE = 1000, MAX_HISTORIAL = 10, MAX_ACTIVOS = 10;
+var GRATIS_INCLUIDOS = 30, MAX_MENSAJE = 1000, MAX_ACTIVOS = 10;
 var RE_ACTIVO = /^[A-Za-z0-9._]{1,20}$/;
 var OPCIONES = {
   tono: ['Tono', [['formal','Formal'],['cercano','Cercano'],['directo','Directo']]],
@@ -1026,7 +1026,7 @@ var OPCIONES = {
 };
 var $ = function(id){ return document.getElementById(id); };
 if (!$('page-mayordomo')) return;
-var estado = null, historial = [], enChat = false, comprando = false, cargando = false, recargar = false, cargadoPerfil = false;
+var estado = null, enChat = false, comprando = false, cargando = false, recargar = false, cargadoPerfil = false;
 var nfN = new Intl.NumberFormat('es-MX');
 var nfMxn = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 var nfMxn2 = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1061,6 +1061,9 @@ function textoErrorChat(r){
   if (s === 413) return 'Tu mensaje es muy largo. El máximo es ' + nfN.format(num(r.data.maximo) || MAX_MENSAJE) + ' caracteres.';
   if (s === 429) return 'Llegaste al límite por ahora; espera un poco e inténtalo de nuevo.';
   if (s === 502) return 'El asistente no está disponible por ahora. Tu mensaje no se descontó.';
+  if (s === 503) return (r.data && r.data.error === 'gratis_agotado_hoy')
+    ? 'El asistente tiene mucha demanda hoy; intenta mañana. Tu mensaje no se descontó.'
+    : 'El asistente está en pausa por ahora. Tu mensaje no se descontó.';
   if (s === 400) return 'Escribe un mensaje primero.';
   if (s === 0) return 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.';
   return 'Algo salió mal. Inténtalo de nuevo en un momento.';
@@ -1171,8 +1174,7 @@ function enviar(){
   ta.value = ''; contador();
   var pensando = el('div', 'md-msg md-msg-a md-pensando', 'El Mayordomo está pensando');
   $('mdLog').appendChild(pensando); $('mdLog').scrollTop = $('mdLog').scrollHeight;
-  var hist = historial.slice(-MAX_HISTORIAL).map(function(m){ return { role: m.role, content: m.content }; });
-  api('POST', 'chat', { mensaje: txt, historial: hist }).then(function(r){
+  api('POST', 'chat', { mensaje: txt }).then(function(r){
     pensando.remove(); enChat = false; $('mdEnviar').disabled = false; $('mdLog').removeAttribute('aria-busy');
     if (r.status === 401) { burbuja.remove(); ta.value = txt; contador(); sesionExpirada(); return; }
     if (r.status !== 200 || typeof r.data.respuesta !== 'string') {
@@ -1180,8 +1182,6 @@ function enviar(){
       if (r.status === 402) { cargar(true); $('mdComprar').focus(); } else ta.focus();
       return;
     }
-    historial.push({ role: 'user', content: txt }, { role: 'assistant', content: r.data.respuesta });
-    historial = historial.slice(-MAX_HISTORIAL);
     agregarMensaje('a', r.data.respuesta);
     if (r.data.saldo && estado) { estado.gratis = r.data.saldo.gratis; estado.comprado = r.data.saldo.comprado; estado.total = r.data.saldo.total; pintarEstado(estado); }
     cargar(true);

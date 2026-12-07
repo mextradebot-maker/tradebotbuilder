@@ -5,7 +5,7 @@ DATABASE_URL si no se pone esa variable). Las pruebas con BD solo corren con MTB
 MTB_TEST_DATABASE_URL (base desechable; nunca la de produccion).
 
 Reglas: 30 mensajes gratis por alumno (una sola vez, no se renuevan) y bolsas compradas que no vencen.
-Se gasta primero `gratis`, luego `comprado`. Se debita ANTES de responder; si la respuesta falla, el
+Se gasta primero `gratis`, luego `comprado`; con saldo total <= 0 no se gasta nada. Se debita ANTES de responder; si la respuesta falla, el
 llamador usa `devolver_uso`. El saldo es la suma del libro (`mayordomo_creditos`), nunca un contador.
 """
 
@@ -40,6 +40,8 @@ def saldos(movs: list[tuple[str, int]]) -> dict:
 
 
 def bolsa_a_gastar(s: dict) -> str | None:
+    if s["total"] <= 0:  # saldo total <= 0 (p. ej. gratis 5 y comprado -10 tras un reembolso): no se gasta de ninguna bolsa (spec 5.4.6)
+        return None
     if s["gratis"] > 0:
         return "gratis"
     if s["comprado"] > 0:
@@ -175,6 +177,10 @@ def demo() -> None:
     assert bolsa_a_gastar({"gratis": 1, "comprado": 9, "total": 10}) == "gratis"
     assert bolsa_a_gastar({"gratis": 0, "comprado": 5, "total": 5}) == "comprado"
     assert bolsa_a_gastar({"gratis": 0, "comprado": 0, "total": 0}) is None
+    assert bolsa_a_gastar({"gratis": 5, "comprado": -10, "total": -5}) is None  # reembolso dejo el total negativo: sin chat
+    assert bolsa_a_gastar({"gratis": 5, "comprado": -5, "total": 0}) is None
+    assert bolsa_a_gastar({"gratis": 5, "comprado": -4, "total": 1}) == "gratis"
+    assert bolsa_a_gastar(saldos([("gratis", 5), ("comprado", 100), ("comprado", -105)])) is None  # via saldos(), como lo usa debitar()
     assert _sanear({"rol": "admin", "tono": "grosero", "nivel": "avanzado"}) == {"nivel": "avanzado"}
     assert _sanear({"activos": [f"S{i}" for i in range(15)] + ["EURUSD", "EURUSD"]})["activos"] == [f"S{i}" for i in range(10)]
     assert _sanear({"activos": ["DROP TABLE;", 5, "GOLD", "GOLD"]}) == {"activos": ["GOLD"]}
@@ -202,8 +208,8 @@ def demo() -> None:
         with get_conn() as conn:
             for sql in _SQL_MAYORDOMO:
                 conn.execute(sql)
-        ids = [2_000_000_001, 2_000_000_002, 2_000_000_003]
-        a, b, c = ids
+        ids = [2_000_000_001, 2_000_000_002, 2_000_000_003, 2_000_000_004]
+        a, b, c, d = ids
         try:
             with get_conn() as conn:
                 conn.execute("DELETE FROM mayordomo_creditos WHERE alumno_id = ANY(%s)", (ids,))
@@ -240,6 +246,10 @@ def demo() -> None:
             r2 = debitar(c)
             e = estado(c)
             assert r2 and e["gratis"] == 0 and e["comprado"] == 4 and e["movimientos"][0]["motivo"] == "uso"
+            # (f) total negativo (reembolso tras gastar): no se debita aunque queden gratis
+            activar_bienvenida(d)
+            ajuste(d, -40, "prueba")
+            assert estado(d)["total"] == -10 and debitar(d) is None and estado(d)["gratis"] == 30
             # perfil: guarda saneado y mezcla
             assert guardar_perfil(a, {"tono": "formal", "rol": "admin"}) == {"tono": "formal"}
             assert guardar_perfil(a, {"nivel": "avanzado"}) == {"tono": "formal", "nivel": "avanzado"}

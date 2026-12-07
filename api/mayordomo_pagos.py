@@ -1,9 +1,22 @@
-"""Mayordomo MTB: cobro con Mercado Pago (aplicacion NUEVA, separada de Hotmart)."""
+"""Mayordomo MTB: cobro con Mercado Pago (aplicacion NUEVA, separada de Hotmart).
+
+OPERACION (leer antes de tocar MTB_MAYORDOMO_PAQUETES):
+- Los ids de paquete son INMUTABLES una vez vendidos. Cambiar el precio o los mensajes de un id existente rompe el cruce y la reversa
+  de los pagos viejos (un pago de $200 contra un paquete que ahora cuesta $250 se ignora como monto_menor; la reversa restaria otra
+  cantidad de mensajes). Para cambiar una oferta se crea un id NUEVO y el viejo se deja (o se retira solo cuando ya no haya pagos
+  recientes que conciliar).
+- Contracargo que el vendedor gana despues: el libro ya tiene la reversa (motivo `reversa`, ref = id del pago). No se re-acredita
+  solo: se devuelve el saldo a mano con el ajuste de administracion (persistencia.mayordomo.ajuste, motivo que cite el id del pago).
+- Dinero recibido sin credito (alumno inexistente, monto menor al precio, moneda/paquete desconocidos, reembolso parcial): se
+  registra en el log y se avisa al dueno por Slack (solo id de pago y codigo del motivo, sin datos del pagador).
+"""
 import hashlib
 import hmac
 import json
 import os
 import re
+import threading
+import time
 
 import logging
 from decimal import Decimal, InvalidOperation
@@ -52,7 +65,10 @@ def _dec(v):
 
 
 def paquetes() -> dict:
-    """MTB_MAYORDOMO_PAQUETES = {"p10": {"mensajes": N, "mxn": M}}. Entradas invalidas se descartan; {} si no hay."""
+    """MTB_MAYORDOMO_PAQUETES = {"p10": {"mensajes": N, "mxn": M}}. Entradas invalidas se descartan; {} si no hay.
+
+    Los ids son INMUTABLES una vez vendidos: cambiar precio o mensajes de un id existente rompe el cruce y la reversa de pagos
+    viejos. Para cambiar una oferta, crear un id nuevo."""
     try:
         crudo = json.loads(os.environ.get("MTB_MAYORDOMO_PAQUETES", "") or "{}")
     except ValueError:
@@ -69,6 +85,20 @@ def paquetes() -> dict:
     return out
 
 
+_notificar = None  # pruebas: funcion(texto, clave=, cada_s=); por defecto slack_avisos.avisar (hilo, sin token no hace nada, nunca lanza)
+
+
+def _alertar(motivo: str, ref: str) -> None:
+    """Aviso al dueno de dinero recibido sin credito. Solo id de pago y codigo; deduplicado por pago y motivo (conciliar repite)."""
+    try:
+        enviar = _notificar
+        if enviar is None:
+            from slack_avisos import avisar as enviar
+        enviar(f"Mayordomo: pago {ref} sin acreditar (motivo={motivo}). Revisar en Mercado Pago.", clave=f"mayordomo:{ref}:{motivo}", cada_s=86400)
+    except Exception as e:
+        _log.error("mayordomo: no se pudo avisar al dueno del pago %s motivo=%s tipo=%s", ref, motivo, type(e).__name__)
+
+
 def _ignorar(ref="") -> dict:
     return {"accion": "ignorar", "alumno_id": None, "paquete": None, "mensajes": 0, "ref": ref}
 
@@ -77,6 +107,8 @@ def _descartado(ref: str, status, motivo: str) -> dict:
     """Referencia `mtb` valida pero pago aprobado/reembolsado que no se procesa: aviso para revision manual (sin datos del pagador)."""
     if status in ("approved", "refunded", "charged_back"):
         _log.warning("mayordomo: pago %s con referencia mtb ignorado motivo=%s", ref, motivo)
+    if status == "approved":  # dinero recibido que no se acredita
+        _alertar(motivo, ref)
     return _ignorar(ref)
 
 
@@ -106,8 +138,10 @@ def interpretar_pago(pago: dict, paquetes: dict) -> dict:
         reembolsado = _dec(pago.get("transaction_amount_refunded")) or Decimal(0)
         if reembolsado >= monto:
             accion = "revertir"
-        elif reembolsado > 0:
-            return _ignorar(ref)  # reembolso parcial: el libro no puede revertir una parte; se deja como esta
+        elif reembolsado > 0:  # reembolso parcial: el libro no puede revertir una parte; se deja como esta, pero el dueno lo decide
+            _log.warning("mayordomo: pago %s con reembolso parcial ignorado", ref)
+            _alertar("reembolso_parcial", ref)
+            return _ignorar(ref)
         else:
             accion = "acreditar"
     elif status in ("refunded", "charged_back"):
@@ -172,23 +206,64 @@ def _aplicar(pago: dict, paq: dict, libro, avisador) -> str:
     alumno = (getattr(libro, "alumno_por_id", None) or _alumno_por_id)(r["alumno_id"])
     if alumno is None:
         _log.error("mayordomo: pago %s para alumno inexistente %s; sin acreditar", r["ref"], r["alumno_id"])
+        _alertar("alumno_desconocido", r["ref"])
         return "alumno_desconocido"
     if r["accion"] == "acreditar":
         if not libro.acreditar(r["alumno_id"], r["mensajes"], r["ref"]):
             return "duplicado"
-        avisador(alumno, EVENTO_ACREDITADO)
+        try:  # el aviso no puede tumbar un credito ya guardado (daria 502 y MP reintentaria)
+            avisador(alumno, EVENTO_ACREDITADO)
+        except Exception as e:
+            _log.warning("mayordomo: aviso de compra fallo tipo=%s", type(e).__name__)
         return "acreditado"
     # revertir: si nunca se acredito (aviso perdido) se acredita primero para que el neto sea 0 y no un saldo negativo ajeno
     libro.acreditar(r["alumno_id"], r["mensajes"], r["ref"])
     return "revertido" if libro.revertir_compra(r["alumno_id"], r["mensajes"], r["ref"]) else "duplicado"
 
 
+_ultimo_aviso: threading.Thread | None = None  # solo para que la autoprueba espere al hilo
+
+
+def _avisar_en_hilo(alumno: dict, evento: str) -> None:
+    """Correo/Telegram del aviso de compra (hasta 20 s): en un hilo daemon para no retener el webhook; el avisador inyectado sigue sincrono."""
+    global _ultimo_aviso
+
+    def _correr():
+        try:
+            from api import mayordomo_cuenta  # perezoso: evita el ciclo y deja parchear avisar en pruebas
+
+            mayordomo_cuenta.avisar(alumno, evento)
+        except Exception as e:
+            _log.warning("mayordomo: aviso de compra en hilo fallo tipo=%s", type(e).__name__)
+
+    _ultimo_aviso = threading.Thread(target=_correr, name="mayordomo-aviso-compra", daemon=True)
+    _ultimo_aviso.start()
+
+
 def _defaults(libro, avisador):
     if libro is None:
         from persistencia import mayordomo as libro
     if avisador is None:
-        from api.mayordomo_cuenta import avisar as avisador
+        avisador = _avisar_en_hilo
     return libro, avisador
+
+
+# Limite por alumno de comprar/verificar (cada llamada pega en la API de Mercado Pago; la cookie de sesion exime del limite por IP)
+POR_MIN_ALUMNO = 6
+_reloj = time.time  # pruebas: reloj inyectable
+_lim: dict[tuple[str, int], list[float]] = {}
+_lim_lock = threading.Lock()
+
+
+def _excedido(accion: str, alumno_id: int, ahora: float) -> bool:
+    """Ventana de 60 s por (accion, alumno), en memoria; la llamada rechazada no cuenta. ponytail: sin evicion (acotado por alumnos)."""
+    with _lim_lock:
+        marcas = [t for t in _lim.get((accion, alumno_id), ()) if ahora - t < 60]
+        bloqueado = len(marcas) >= POR_MIN_ALUMNO
+        if not bloqueado:
+            marcas.append(ahora)
+        _lim[(accion, alumno_id)] = marcas
+    return bloqueado
 
 
 def procesar_webhook(payload: dict, headers: dict, query: dict, http=None, libro=None, avisador=None) -> tuple[int, dict]:
@@ -220,13 +295,15 @@ def _base() -> str:
     return os.environ.get("MTB_BASE_URL", "https://mextradebot.com.mx").rstrip("/")
 
 
-def procesar_comprar(datos: dict, headers: dict, http=None, sesion=None) -> tuple[int, dict]:
+def procesar_comprar(datos: dict, headers: dict, http=None, sesion=None, ahora=None) -> tuple[int, dict]:
     """Crea la preferencia. De `datos` solo se lee el id del paquete: precio, moneda y titulo salen del servidor."""
     if sesion is None:
         from api.alumnos import _alumno as sesion
     alumno = sesion(headers)
     if not alumno:
         return 401, {"error": "sin_sesion"}
+    if _excedido("comprar", alumno["id"], (ahora or _reloj)()):
+        return 429, {"error": "demasiadas_solicitudes"}
     paq, url = paquetes(), os.environ.get("MTB_MAYORDOMO_WEBHOOK_URL", "")
     if not paq or not os.environ.get("MTB_MP_ACCESS_TOKEN") or not url.startswith("https://"):
         return 503, {"error": "cobro_no_disponible"}
@@ -256,13 +333,15 @@ def procesar_comprar(datos: dict, headers: dict, http=None, sesion=None) -> tupl
     return 200, {"init_point": init}
 
 
-def procesar_verificar(datos: dict, headers: dict, http=None, libro=None, sesion=None, avisador=None) -> tuple[int, dict]:
+def procesar_verificar(datos: dict, headers: dict, http=None, libro=None, sesion=None, avisador=None, ahora=None) -> tuple[int, dict]:
     """Boton "ya pague": busca los pagos de ESTE alumno y acredita los aprobados por el mismo camino del webhook."""
     if sesion is None:
         from api.alumnos import _alumno as sesion
     alumno = sesion(headers)
     if not alumno:
         return 401, {"error": "sin_sesion"}
+    if _excedido("verificar", alumno["id"], (ahora or _reloj)()):
+        return 429, {"error": "demasiadas_solicitudes"}
     paq = paquetes()
     if not paq or not os.environ.get("MTB_MP_ACCESS_TOKEN"):
         return 503, {"error": "cobro_no_disponible"}
@@ -376,8 +455,18 @@ class _Libro:
 
 
 def demo() -> None:
-    global _PAGINA
-    import time
+    global _PAGINA, _notificar, _reloj
+    from types import SimpleNamespace as NS  # noqa: F401
+
+    alertas = []
+    _notificar = lambda texto, **kw: alertas.append((texto, kw))  # noqa: E731  (nunca el Slack real)
+    paso = [0.0]
+
+    def _avanza():  # reloj del limite por alumno: 20 s por llamada (la ventana es de 60 s, 6 llamadas)
+        paso[0] += 20
+        return paso[0]
+
+    _reloj = _avanza
 
     PAQ = {"p10": {"mensajes": 100, "mxn": 200}}
 
@@ -438,6 +527,25 @@ def demo() -> None:
         assert capt == []
     finally:
         _log.removeHandler(h)
+
+    # alerta al dueno: solo pagos APROBADOS que no se acreditan; solo id de pago + motivo, sin datos del pagador
+    alertas.clear()
+    for kw, motivo in ((dict(transaction_amount=1), "monto_menor"), (dict(currency_id="USD"), "moneda"),
+                       (dict(external_reference="mtb:482:p99"), "paquete_desconocido"), (dict(transaction_amount_refunded=50), "reembolso_parcial")):
+        alertas.clear()
+        assert interpretar_pago(pago(**kw), PAQ)["accion"] == "ignorar"
+        assert len(alertas) == 1, (kw, alertas)
+        texto, ak = alertas[0]
+        assert "9001" in texto and f"motivo={motivo}" in texto and "482" not in texto and "@" not in texto, texto
+        assert ak == {"clave": f"mayordomo:9001:{motivo}", "cada_s": 86400}  # dedup por pago y motivo (conciliar repite cada ciclo)
+    alertas.clear()
+    for kw in (dict(status="pending", transaction_amount=1), dict(status="refunded", transaction_amount=1), dict(external_reference="hotmart-1"),
+               dict(status="rejected", currency_id="USD"), dict()):
+        interpretar_pago(pago(**kw), PAQ)
+    assert alertas == []  # ni pendientes, ni reembolsos, ni pagos ajenos, ni un pago normal
+    _notificar = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("slack caido"))  # noqa: E731
+    assert interpretar_pago(pago(transaction_amount=1), PAQ)["accion"] == "ignorar"  # un notificador roto no tumba nada
+    _notificar = lambda texto, **kw: alertas.append((texto, kw))  # noqa: E731
 
     # ---- paquetes() ----
     previos = {k: os.environ.get(k) for k in ("MTB_MAYORDOMO_PAQUETES", "MTB_MP_ACCESS_TOKEN", "MTB_MP_WEBHOOK_SECRET",
@@ -532,7 +640,9 @@ def demo() -> None:
             assert hook(str(p["id"]))[1]["accion"] == "ignorar", p
         assert lib.saldo(482) == 100
         http.pagos["9010"] = pago(id=9010, external_reference="mtb:777:p10")  # alumno inexistente
+        alertas.clear()
         assert hook("9010")[1]["accion"] == "alumno_desconocido" and lib.saldo(777) == 0 and len(avisos) == 2
+        assert len(alertas) == 1 and "9010" in alertas[0][0] and "motivo=alumno_desconocido" in alertas[0][0] and "777" not in alertas[0][0]
 
         n = len(http.gets)  # eventos validos que no son pagos
         assert hook(query={"data.id": "9001", "type": "merchant_order"}, headers=firmado("9001"), payload={"type": "payment"})[1]["accion"] == "ignorar"
@@ -557,6 +667,41 @@ def demo() -> None:
         lib.roto = False
         assert lib.libro == antes
         assert hook("9011")[1]["accion"] == "acreditado" and lib.saldo(482) == 200  # el reintento si acredita
+
+        # el aviso de compra del webhook va en un hilo: el 200 no espera al correo/Telegram (hasta 20 s); el inyectado sigue sincrono
+        from api import mayordomo_cuenta as cuenta
+
+        libW, soltar, empezo, vistos = _Libro(), threading.Event(), threading.Event(), []
+
+        def lento(al, ev):
+            empezo.set()
+            soltar.wait(5)
+            vistos.append((al["id"], ev))
+
+        real_avisar, cuenta.avisar = cuenta.avisar, lento
+        try:
+            http.pagos["9020"] = pago(id=9020)
+            t0 = time.monotonic()
+            st, cu = procesar_webhook({"type": "payment"}, firmado("9020"), {"data.id": "9020", "type": "payment"}, http=http, libro=libW)
+            assert (st, cu["accion"]) == (200, "acreditado") and libW.saldo(482) == 100
+            assert time.monotonic() - t0 < 2 and not soltar.is_set() and vistos == []
+            assert empezo.wait(2) and _ultimo_aviso.is_alive()  # sigue corriendo despues de responder
+            soltar.set()
+            _ultimo_aviso.join(5)
+            assert vistos == [(482, "creditos_acreditados")]
+
+            def roto(al, ev): raise RuntimeError("correo caido")
+            cuenta.avisar = roto  # un aviso que revienta en el hilo no cambia el 200
+            http.pagos["9021"] = pago(id=9021)
+            st, cu = procesar_webhook({"type": "payment"}, firmado("9021"), {"data.id": "9021", "type": "payment"}, http=http, libro=libW)
+            assert (st, cu["accion"]) == (200, "acreditado") and libW.saldo(482) == 200
+            _ultimo_aviso.join(5)
+        finally:
+            cuenta.avisar = real_avisar
+        http.pagos["9022"] = pago(id=9022)  # avisador inyectado que revienta: el credito ya guardado no se convierte en 502
+        st, cu = procesar_webhook({"type": "payment"}, firmado("9022"), {"data.id": "9022", "type": "payment"}, http=http, libro=libW,
+                                  avisador=lambda a, e: 1 / 0)
+        assert (st, cu["accion"]) == (200, "acreditado") and libW.saldo(482) == 300
 
         # ---- procesar_comprar ----
         A = {"id": 482, "correo": "ana@x.com", "nombre": "Ana"}
@@ -596,6 +741,24 @@ def demo() -> None:
         http2.falla = None
         http2.falla = "sin_init"
         assert procesar_comprar(datos, c, http=http2, sesion=ses)[0] == 502  # respuesta sin init_point
+
+        # limite por alumno: 6 por minuto en comprar y en verificar (contadores separados); el 7o no llega a Mercado Pago
+        http6, lib6 = _Http(), _Libro()
+        fijo = lambda: 5000.0  # noqa: E731
+        for _ in range(POR_MIN_ALUMNO):
+            assert procesar_comprar(datos, c, http=http6, sesion=ses, ahora=fijo)[0] == 200
+        assert procesar_comprar(datos, c, http=http6, sesion=ses, ahora=fijo) == (429, {"error": "demasiadas_solicitudes"})
+        assert len(http6.posts) == POR_MIN_ALUMNO
+        otra = lambda h: {"id": 483, "correo": "b@x.com", "nombre": "B"} if h.get("Cookie") else None  # noqa: E731
+        assert procesar_comprar(datos, c, http=http6, sesion=otra, ahora=fijo)[0] == 200  # otro alumno, su propio contador
+        assert procesar_comprar(datos, {}, http=http6, sesion=ses, ahora=fijo)[0] == 401  # sin sesion: 401, no cuenta
+        for _ in range(POR_MIN_ALUMNO):  # verificar tiene su propio contador (el de comprar ya esta lleno)
+            assert procesar_verificar({}, c, http=http6, libro=lib6, sesion=ses, avisador=lambda a, e: None, ahora=fijo)[0] == 200
+        n_busquedas = len(http6.gets)
+        assert procesar_verificar({}, c, http=http6, libro=lib6, sesion=ses, avisador=lambda a, e: None, ahora=fijo) == (429, {"error": "demasiadas_solicitudes"})
+        assert len(http6.gets) == n_busquedas  # rechazado antes de buscar
+        assert procesar_comprar(datos, c, http=http6, sesion=ses, ahora=lambda: 5061.0)[0] == 200  # pasados 60 s, vuelve a pasar
+        assert procesar_verificar({}, c, http=http6, libro=lib6, sesion=ses, avisador=lambda a, e: None, ahora=lambda: 5061.0)[0] == 200
 
         # ---- procesar_verificar ("ya pague") ----
         http3, lib3, av3 = _Http(), _Libro(), []
@@ -661,6 +824,7 @@ def demo() -> None:
         except RuntimeError:
             pass
     finally:
+        _notificar, _reloj = None, time.time
         for k, v in previos.items():
             if v is None:
                 os.environ.pop(k, None)

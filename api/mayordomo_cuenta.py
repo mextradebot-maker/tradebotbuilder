@@ -161,6 +161,15 @@ def demo() -> None:
     st, c = procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq)
     assert st == 200 and c["gratis"] == 30 and c["paquetes"] == paq() and c["perfil"] == {} and c["alumno"]["id"] == 7
     assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l)[1]["paquetes"] == []  # sin paquetes configurados -> []
+    previo_activo = os.environ.get("MAYORDOMO_ACTIVO")
+    os.environ["MAYORDOMO_ACTIVO"] = "0"  # interruptor del chat apagado: el estado de cuenta (saldo, compras) sigue funcionando
+    try:
+        assert procesar_estado({"Cookie": "x"}, sesion=ses, libro=l, paquetes=paq)[0] == 200
+    finally:
+        if previo_activo is None:
+            os.environ.pop("MAYORDOMO_ACTIVO", None)
+        else:
+            os.environ["MAYORDOMO_ACTIVO"] = previo_activo
     previo = os.environ.get("MTB_MAYORDOMO_PAQUETES")
     os.environ["MTB_MAYORDOMO_PAQUETES"] = '{"p100": {"mensajes": 100, "mxn": 99}, "malo": {"mensajes": 0, "mxn": 1}}'
     try:  # forma que pinta el panel: [{id, mensajes, mxn}], desde api.mayordomo_pagos.paquetes()
