@@ -5,7 +5,8 @@ El texto del alumno va solo en turnos `user`; `system` = REGLAS_FIJAS + preferen
 `alumno` sale de la sesion, nunca de lo que diga el modelo.
 El historial de la conversacion vive en el SERVIDOR (memoria, se pierde al reiniciar): el `historial` que mande el navegador se ignora,
 porque un turno `assistant` falsificado seria una via de inyeccion.
-Los 30 mensajes gratis son SOLO para quien compro el programa (membresia validada por Hotmart: persistencia.membresias.nivel_de). Una cuenta
+Los 30 mensajes gratis son SOLO para quien compro el programa: membresia de Hotmart, correo de administrador del dueño
+(api.alumnos.CORREOS_ADMIN) o licencia real/vip emitida a mano y activa (todo en api.alumnos._nivel; sin cruzar correos distintos). Una cuenta
 gratis no recibe nada (402 requiere_programa); asi un registro desechable no gasta en Anthropic. Si la consulta de membresia falla, no se da
 nada y el chat responde 502 (nunca se asume "no comprador"). Los paquetes de mensajes los puede comprar cualquiera.
 Interruptor y tope de gasto: MAYORDOMO_ACTIVO=0 apaga el chat (503 antes de cobrar); MTB_MAYORDOMO_GRATIS_DIARIO (def. 500) limita los
@@ -44,10 +45,12 @@ _gratis_lock = threading.Lock()
 
 
 def _consultar_membresia(correo: str) -> bool:
-    """True si la cuenta tiene membresia vigente del programa (Hotmart). Lanza si la consulta falla."""
-    from persistencia import membresias
+    """True si es comprador: membresia Hotmart, correo admin del dueño o licencia real/vip manual activa (api.alumnos._nivel). Lanza si la consulta falla."""
+    from datetime import datetime, timezone
 
-    return membresias.nivel_de(correo or "") is not None
+    from api import alumnos  # perezoso: evita el ciclo
+
+    return alumnos._nivel(correo or "", datetime.now(timezone.utc)) is not None
 
 
 es_comprador = _consultar_membresia  # inyectable (pruebas): funcion(correo) -> bool
@@ -406,6 +409,8 @@ def demo() -> None:
     try:
         _demo()
         _demo_programa()
+        es_comprador = previo
+        _demo_criterio_comprador()
     finally:
         es_comprador = previo
     print("api.mayordomo.demo() OK")
@@ -698,6 +703,53 @@ def _demo_programa() -> None:
             os.environ.pop("MTB_MAYORDOMO_GRATIS_DIARIO", None)
         else:
             os.environ["MTB_MAYORDOMO_GRATIS_DIARIO"] = viejo
+
+
+def _demo_criterio_comprador() -> None:
+    """Criterio real de comprador (_nivel): Hotmart, admin o licencia manual real/vip activa; lo demas no."""
+    from datetime import datetime, timedelta, timezone
+
+    from api import alumnos
+    from persistencia import licencias, membresias
+
+    ahora = datetime.now(timezone.utc)
+    lic = lambda tipo, origen=None, expira=None, revocada=None: {"tipo": tipo, "origen": origen, "expira_en": expira, "revocada_en": revocada}  # noqa: E731
+    datos = {"mem": None, "lics": [], "falla": False, "consultas": []}
+
+    def nivel_de(c):
+        datos["consultas"].append(c)
+        if datos["falla"]:
+            raise RuntimeError("bd caida")
+        return datos["mem"]
+
+    previo = (membresias.nivel_de, licencias.licencias_de_correo)
+    membresias.nivel_de = nivel_de
+    licencias.licencias_de_correo = lambda c: datos["lics"]
+    try:
+        admin = next(iter(alumnos.CORREOS_ADMIN))
+        assert _consultar_membresia(f"  {admin.upper()} ") is True and datos["consultas"] == []  # admin: sin tocar membresia ni licencias
+        assert _consultar_membresia("ana@example.com") is False and _consultar_membresia("") is False  # desconocido
+        datos["lics"] = [lic("real")]
+        assert _consultar_membresia("ana@example.com") is True  # real manual activa
+        datos["lics"] = [lic("vip", expira=ahora + timedelta(days=5))]
+        assert _consultar_membresia("ana@example.com") is True  # vip manual vigente
+        for mala in (lic("real", expira=ahora - timedelta(days=1)), lic("real", revocada=ahora), lic("demo"), lic("real", origen="hotmart")):
+            datos["lics"] = [mala]
+            assert _consultar_membresia("ana@example.com") is False, mala  # expirada, revocada, solo demo, o de Hotmart sin membresia
+        datos["lics"] = []
+        datos["mem"] = "trader"
+        assert _consultar_membresia("ana@example.com") is True  # membresia Hotmart
+        datos["falla"] = True
+        try:
+            _consultar_membresia("ana@example.com")
+            raise AssertionError("debia propagar")
+        except RuntimeError:
+            pass
+        c, l = _Cliente(_texto("a")), _Libro(gratis=5)  # el chat trata el fallo como 502, sin dar nada
+        assert responder({"id": 200, "correo": "ana@example.com"}, "hola", [], cliente=c, libro=l, ahora=lambda: 1000.0,
+                         es_comprador=_consultar_membresia) == (502, {"error": "no_disponible"}) and c.llamadas == []
+    finally:
+        membresias.nivel_de, licencias.licencias_de_correo = previo
 
 
 def _demo_tope_e_historial() -> None:

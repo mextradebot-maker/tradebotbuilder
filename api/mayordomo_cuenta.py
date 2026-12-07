@@ -35,7 +35,7 @@ def _paquetes() -> list:
 
 
 def procesar_estado(headers: dict, sesion=None, libro=None, paquetes=None, es_comprador=None) -> tuple[int, dict]:
-    """`es_alumno` = compro el programa (membresia Hotmart validada): solo a ellos se les dan los 30 gratis."""
+    """`es_alumno` = comprador del programa (membresia Hotmart, correo admin del dueño o licencia real/vip manual activa): solo a ellos se les dan los 30 gratis."""
     if sesion is None:
         from api.alumnos import _alumno as sesion
     if libro is None:
