@@ -1,5 +1,5 @@
 """Backtest del robot OroMedianoche con velas H1 de XM (GOLD) y spread real por vela.
-Uso: python oro_medianoche_bt_xm.py <gold_h1_xm.csv> [xau_h1_dukascopy.csv]
+Uso: python oro_medianoche_bt_xm.py <gold_h1_xm.csv>
 - La hora de XM (servidor) = GMT+2 en invierno y GMT+3 con horario de verano de EE. UU. -> se pasa a UTC y a Barcelona.
 - Antes de ~mediados de 2013 XM solo tiene 1 barra por dia en 'H1': se descarta (se usa desde la primera vela con 24 barras/dia).
 - Spread por vela en puntos (1 punto = 0.01); en las velas con spread 0 (antes de mediados de 2014) se usa SPREAD_RELLENO.
@@ -38,13 +38,6 @@ def cargar_xm(ruta):
     primero = cnt[cnt >= 20].index[0]                       # primera fecha con velas por hora
     d = d[d.index.date >= primero]
     return d[['open', 'high', 'low', 'close', 'sp']]
-
-
-def cargar_duka(ruta, desde):
-    d = pd.read_csv(ruta, index_col=0, parse_dates=True)
-    d.index = d.index.tz_convert('Europe/Madrid')
-    d['sp'] = 0.30
-    return d[d.index >= desde][['open', 'high', 'low', 'close', 'sp']]
 
 
 def run(d, emerg=EMERG, win=9, hold=7, min_prev=12, sp_fijo=None):
@@ -95,6 +88,3 @@ if __name__ == '__main__':
     print(f"XM: {len(xm)} velas, {xm.index[0]} -> {xm.index[-1]}")
     informe(run(xm), 'XM, spread real por vela, emergencia 2 %')
     informe(run(xm, sp_fijo=0.30), 'XM, spread fijo 0.30, emergencia 2 %')
-    if len(sys.argv) > 2:
-        du = cargar_duka(sys.argv[2], xm.index[0])
-        informe(run(du), 'Dukascopy, mismo periodo, spread 0.30, emergencia 2 %')
