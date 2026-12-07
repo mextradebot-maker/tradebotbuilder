@@ -126,6 +126,16 @@ class handler(BaseHTTPRequestHandler):
             status, body = procesar_mi_robot(qs, dict(self.headers))
             if status == 200 and "ex5" in body:  # ficha (y "Descargar de nuevo"): .ex5 configurado, nombre y cabeceras
                 return self._responder_archivo(body["ex5"], body["nombre"], body["cabeceras"])
+        elif ruta == "/api/v1/traders-nova":
+            from api.traders_nova import procesar_lista
+
+            status, body = procesar_lista(dict(self.headers))
+        elif ruta == "/api/v1/traders-nova/descargar":
+            from api.traders_nova import procesar_descarga
+
+            status, body = procesar_descarga(qs, dict(self.headers))
+            if status == 200:
+                return self._responder_archivo(body["archivo"], body["nombre"])
         elif ruta == RUTA_ROBOT:
             from api.licencias import procesar_robot
 
