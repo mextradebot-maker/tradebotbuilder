@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Tarjetas WhatsApp MexTradeBot v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--lime:#a3e635;--teal:#22d3cf;--ink:#06101c;--muted:#b6c7dc}
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+.card{position:relative;width:1080px;height:1080px;overflow:hidden;margin:0 0 24px;color:#fff;
+  background:
+   radial-gradient(900px 700px at 76% 78%,rgba(34,211,207,.30),transparent 62%),
+   radial-gradient(640px 520px at 6% 0%,rgba(163,230,53,.10),transparent 60%),
+   linear-gradient(180deg,#050e19 0%,#09203a 62%,#050e19 100%)}
+.card.amber{--em:#fbbf24}
+.stage{position:absolute;inset:0}
+.stage svg{width:1080px;height:1080px;display:block;overflow:visible}
+.logo{position:absolute;left:64px;top:52px;width:196px;height:130px;background:#fff;border-radius:30px;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 12px 36px rgba(0,0,0,.45)}
+.logo img{width:164px;display:block}
+.copy{position:absolute;left:80px;top:222px;width:930px}
+.eyebrow{font-size:27px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--teal);margin-bottom:18px;display:flex;align-items:center;gap:16px}
+.eyebrow::before{content:"";width:46px;height:4px;border-radius:2px;background:var(--em,var(--lime))}
+h1{font-size:86px;font-weight:800;line-height:1.03;letter-spacing:-2.6px}
+h1 em{font-style:normal;color:var(--em,var(--lime))}
+.sub{margin-top:26px;font-size:36px;line-height:1.32;color:var(--muted);max-width:480px;font-weight:400}
+ul{list-style:none;padding:0;margin-top:26px;max-width:520px}
+li{display:flex;align-items:flex-start;gap:20px;font-size:31px;font-weight:600;line-height:1.25;margin-bottom:20px;color:#e7f0fb}
+li::before{content:"";flex:none;margin-top:10px;width:18px;height:18px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 7px rgba(163,230,53,.18)}
+.note{position:absolute;left:80px;bottom:66px;font-size:22px;color:#7f93ad;max-width:470px;line-height:1.3}
+.domain{position:absolute;left:80px;bottom:30px;font-size:26px;font-weight:600;color:#8fa6c2;letter-spacing:.02em}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const DEFS=`<defs>
+<linearGradient id="gHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34497a"/><stop offset="1" stop-color="#15223e"/></linearGradient>
+<linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3cf"/><stop offset="1" stop-color="#0b7f7c"/></linearGradient>
+<linearGradient id="gFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3cf" stop-opacity="0"/><stop offset="1" stop-color="#22d3cf" stop-opacity=".55"/></linearGradient>
+<filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="blur14" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="blur6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>`;
+
+function rng(seed){let s=seed*9301+49297;return()=>{s=(s*9301+49297)%233280;return s/233280}}
+
+function floor(){
+  let o='<g stroke="url(#gFloor)" stroke-width="2" fill="none" opacity=".55">';
+  for(let x=-900;x<=1980;x+=150) o+=`<line x1="${x}" y1="1100" x2="540" y2="740"/>`;
+  for(let i=0;i<9;i++){const y=760+Math.pow(i/8,1.9)*330;o+=`<line x1="0" y1="${y}" x2="1080" y2="${y}"/>`}
+  return o+'</g>';
+}
+
+function arm(side,ang,L=88){
+  const S=side<0?[128,248]:[272,248], r=ang*Math.PI/180;
+  const E=[S[0]+side*Math.sin(r)*L, S[1]+Math.cos(r)*L];
+  return `<line x1="${S[0]}" y1="${S[1]}" x2="${E[0]}" y2="${E[1]}" stroke="#1c2a44" stroke-width="28" stroke-linecap="round"/>
+  <line x1="${S[0]}" y1="${S[1]}" x2="${E[0]}" y2="${E[1]}" stroke="#35508a" stroke-width="8" stroke-linecap="round" opacity=".7"/>
+  <circle cx="${E[0]}" cy="${E[1]}" r="17" fill="#22d3cf"/>`;
+}
+
+function eyes(k){
+  const L=(cx)=>`<ellipse cx="${cx}" cy="122" rx="15" ry="19" fill="#a3e635" filter="url(#glow)"/>`;
+  const H=(cx)=>`<path d="M${cx-17} 132 Q${cx} 106 ${cx+17} 132" stroke="#a3e635" stroke-width="9" fill="none" stroke-linecap="round" filter="url(#glow)"/>`;
+  const Z=(cx)=>`<path d="M${cx-17} 122 Q${cx} 138 ${cx+17} 122" stroke="#a3e635" stroke-width="8" fill="none" stroke-linecap="round" opacity=".85"/>`;
+  return {normal:L(160)+L(240), happy:H(160)+H(240), sleep:Z(160)+Z(240), wink:L(160)+H(240)}[k];
+}
+
+// tx,ty = esquina del sistema local 400x440; s = escala
+function bot(o){
+  const {cx=790,bottom=1040,s=1.2,rot=0,eye='normal',aL=15,aR=15,crown=false,lenL=88,lenR=88}=o;
+  const tx=cx-200*s, ty=bottom-430*s;
+  return `<g transform="translate(${tx} ${ty}) scale(${s}) rotate(${rot} 200 430)">
+  <ellipse cx="200" cy="424" rx="92" ry="11" fill="#000" opacity=".45" filter="url(#blur6)"/>
+  <ellipse cx="200" cy="384" rx="62" ry="12" fill="#22d3cf" opacity=".55" filter="url(#blur6)"/>
+  <ellipse cx="200" cy="364" rx="34" ry="9" fill="#a3e635" opacity=".7" filter="url(#blur6)"/>
+  <rect x="176" y="194" width="48" height="18" fill="#14203a"/>
+  <rect x="122" y="204" width="156" height="142" rx="54" fill="url(#gBody)"/>
+  <rect x="122" y="204" width="156" height="142" rx="54" fill="none" stroke="#7ff3ee" stroke-opacity=".35" stroke-width="2"/>
+  <rect x="152" y="238" width="96" height="72" rx="18" fill="#06323a" opacity=".6"/>
+  <g fill="#7ff3ee"><rect x="166" y="264" width="10" height="26" rx="2"/><rect x="186" y="272" width="10" height="22" rx="2"/><rect x="206" y="254" width="10" height="34" rx="2"/><rect x="226" y="262" width="10" height="20" rx="2"/></g>
+  <polyline points="162,284 184,276 204,266 224,274 240,256" fill="none" stroke="#a3e635" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  ${arm(-1,aL,lenL)}${arm(1,aR,lenR)}
+  <line x1="200" y1="36" x2="200" y2="6" stroke="#3a5380" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="200" cy="4" r="10" fill="#a3e635" filter="url(#glow)"/>
+  <rect x="96" y="36" width="208" height="168" rx="64" fill="url(#gHead)" stroke="#4466a3" stroke-width="2"/>
+  <rect x="118" y="70" width="164" height="106" rx="46" fill="#08121f"/>
+  ${eyes(eye)}
+  <path d="M184 158 Q200 168 216 158" stroke="#22d3cf" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <rect x="76" y="92" width="28" height="74" rx="14" fill="#86d00f"/><rect x="296" y="92" width="28" height="74" rx="14" fill="#86d00f"/>
+  <path d="M90 100 C90 -2 310 -2 310 100" stroke="#a3e635" stroke-width="9" fill="none" stroke-linecap="round"/>
+  ${crown?`<path d="M146 44 L152 -8 L182 22 L200 -22 L218 22 L248 -8 L254 44 Z" fill="#fbbf24" stroke="#b45309" stroke-width="5" stroke-linejoin="round"/><circle cx="200" cy="-22" r="7" fill="#fff"/>`:''}
+  </g>`;
+}
+
+function wall(x,y,w,h,seed,op=1){
+  const r=rng(seed);let c='',pts=[];const n=14,cw=(w-60)/n;let v=h*.55;
+  for(let i=0;i<n;i++){
+    v=Math.max(h*.2,Math.min(h*.8,v+(r()-.55)*h*.16));
+    const cx=x+30+i*cw+cw/2,ch=12+r()*h*.09,up=r()>.4;
+    c+=`<line x1="${cx}" y1="${y+v-ch-12}" x2="${cx}" y2="${y+v+ch+12}" stroke="${up?'#22d3cf':'#5b7aa3'}" stroke-width="3"/>
+        <rect x="${cx-8}" y="${y+v-ch/2}" width="16" height="${ch}" rx="3" fill="${up?'#22d3cf':'#5b7aa3'}"/>`;
+    pts.push(`${cx},${y+v}`);
+  }
+  let grid='';for(let i=1;i<5;i++)grid+=`<line x1="${x+14}" y1="${y+i*h/5}" x2="${x+w-14}" y2="${y+i*h/5}" stroke="#22d3cf" stroke-opacity=".18"/>`;
+  return `<g opacity="${op}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="#0b2a3f" fill-opacity=".75" stroke="#22d3cf" stroke-opacity=".6" stroke-width="2.5"/>${grid}${c}
+  <polyline points="${pts.join(' ')}" fill="none" stroke="#a3e635" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/></g>`;
+}
+
+function person(cx,by,sc=1,col='#7ff3ee'){
+  return `<g transform="translate(${cx} ${by}) scale(${sc})"><circle cx="0" cy="-118" r="40" fill="${col}"/><path d="M-78 0 C-78 -62 -42 -80 0 -80 C42 -80 78 -62 78 0 Z" fill="${col}"/></g>`;
+}
+
+function bubble(x,y,w,h,fill,inner,tail='l'){
+  const t=tail==='l'?`<path d="M${x+34} ${y+h-4} L${x+14} ${y+h+30} L${x+70} ${y+h-4} Z" fill="${fill}"/>`:`<path d="M${x+w-34} ${y+h-4} L${x+w-14} ${y+h+30} L${x+w-70} ${y+h-4} Z" fill="${fill}"/>`;
+  return `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2.4}" fill="${fill}"/>${t}${inner}</g>`;
+}
+
+function stars(seed,n,x0,y0,x1,y1,col='#fff'){
+  const r=rng(seed);let o='';
+  for(let i=0;i<n;i++){const x=x0+r()*(x1-x0),y=y0+r()*(y1-y0),s=2+r()*4;o+=`<circle cx="${x}" cy="${y}" r="${s}" fill="${col}" opacity="${.35+r()*.6}"/>`}
+  return o;
+}
+
+function confetti(seed,n){
+  const r=rng(seed);let o='';const cols=['#a3e635','#22d3cf','#fbbf24','#ffffff','#7ff3ee'];
+  for(let i=0;i<n;i++){
+    const x=620+r()*440,y=520+r()*480,w=10+r()*16,h=24+r()*26,a=r()*180;
+    o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${cols[i%5]}" opacity="${.55+r()*.45}" transform="rotate(${a} ${x} ${y})"/>`;
+  }
+  return o;
+}
+
+const spot=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#22d3cf" opacity=".22" filter="url(#blur14)"/>`;
+
+const SCENES={
+  bienvenida:()=>spot(790,780,260)+bot({eye:'happy',aL:18,aR:150})+
+    bubble(850,478,196,84,'#fff',`<text x="948" y="535" text-anchor="middle" font-family="Lexend" font-weight="800" font-size="38" fill="#08121f">¡Hola!</text>`,'l'),
+  ausencia:()=>{
+    return stars(7,26,830,40,1060,520)+
+    `<mask id="mk"><rect width="1080" height="1080" fill="#000"/><circle cx="930" cy="158" r="84" fill="#fff"/><circle cx="968" cy="132" r="78" fill="#000"/></mask>
+     <circle cx="930" cy="158" r="120" fill="#fde68a" opacity=".16" filter="url(#blur14)"/>
+     <rect width="1080" height="1080" fill="#fde68a" mask="url(#mk)"/>`+
+    spot(790,800,240)+bot({eye:'sleep',rot:-7,aL:8,aR:8,cx:770})+
+    `<g font-family="Lexend" font-weight="800" fill="#a3e635"><text x="925" y="640" font-size="70">Z</text><text x="980" y="578" font-size="50" opacity=".85">z</text><text x="1018" y="530" font-size="36" opacity=".65">z</text></g>`;},
+  trader:()=>spot(820,760,240)+wall(560,540,470,300,11,.55)+bot({eye:'happy',aL:12,aR:120,cx:800}),
+  vip:()=>spot(820,760,260)+wall(560,540,470,300,23,.45)+bot({eye:'happy',aL:12,aR:150,cx:800,crown:true})+
+    `<g fill="#fbbf24" opacity=".9">${[[1010,520,10],[1030,900,9],[640,960,7],[1040,700,8]].map(a=>`<path transform="translate(${a[0]} ${a[1]}) scale(${a[2]/10})" d="M0 -20 L5 -5 L20 0 L5 5 L0 20 L-5 5 L-20 0 L-5 -5 Z"/>`).join('')}</g>`,
+  robots:()=>spot(800,740,280)+wall(580,520,470,330,5,1)+bot({eye:'normal',aL:14,aR:112,cx:810,s:1.15,bottom:1050}),
+  xm:()=>{
+    const d1=`<g><circle cx="170" cy="930" r="66" fill="#22d3cf" filter="url(#glow)" opacity=".35"/><circle cx="170" cy="930" r="58" fill="#22d3cf"/><text x="170" y="956" text-anchor="middle" font-family="Lexend" font-weight="900" font-size="74" fill="#06323a">1</text></g>`;
+    const d2=`<g><circle cx="380" cy="800" r="66" fill="#a3e635" filter="url(#glow)" opacity=".3"/><circle cx="380" cy="800" r="58" fill="#a3e635"/><text x="380" y="826" text-anchor="middle" font-family="Lexend" font-weight="900" font-size="74" fill="#1a2e06">2</text></g>`;
+    const path=`<path d="M236 905 Q300 880 336 830" fill="none" stroke="#7ff3ee" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/><path d="M446 780 Q560 740 650 790" fill="none" stroke="#7ff3ee" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/><path d="M640 770 l24 20 l-30 10" fill="none" stroke="#7ff3ee" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return spot(840,780,250)+d1+path+d2+bot({eye:'happy',aL:105,aR:20,cx:850});},
+  afiliados:()=>{
+    const nodes=[[160,800],[390,740],[250,960],[520,900],[990,640]];
+    const b=[790,860];let o='';
+    nodes.forEach(n=>{o+=`<line x1="${b[0]}" y1="${b[1]}" x2="${n[0]}" y2="${n[1]}" stroke="#22d3cf" stroke-opacity=".6" stroke-width="3" stroke-dasharray="3 12" stroke-linecap="round"/>`});
+    nodes.forEach((n,i)=>{o+=`<circle cx="${n[0]}" cy="${n[1]}" r="52" fill="#0d2740" stroke="${i%2?'#a3e635':'#22d3cf'}" stroke-width="4" filter="url(#glow)"/><circle cx="${n[0]}" cy="${n[1]-10}" r="15" fill="#e7f0fb"/><path d="M${n[0]-26} ${n[1]+32} C${n[0]-26} ${n[1]+8} ${n[0]+26} ${n[1]+8} ${n[0]+26} ${n[1]+32} Z" fill="#e7f0fb"/>`});
+    return spot(800,800,250)+o+bot({eye:'happy',aL:150,aR:150,cx:800});},
+  acceso:()=>{
+    const wx=700,wy=540;
+    return spot(780,740,260)+`<g opacity=".95"><rect x="${wx}" y="${wy}" width="350" height="330" rx="30" fill="#0b2a3f" fill-opacity=".8" stroke="#22d3cf" stroke-width="3"/>
+      <path d="M${wx} ${wy+58} h350" stroke="#22d3cf" stroke-opacity=".5" stroke-width="2"/><circle cx="${wx+34}" cy="${wy+29}" r="8" fill="#a3e635"/><circle cx="${wx+60}" cy="${wy+29}" r="8" fill="#5b7aa3"/><circle cx="${wx+86}" cy="${wy+29}" r="8" fill="#5b7aa3"/>
+      <circle cx="${wx+175}" cy="${wy+130}" r="34" fill="#22d3cf"/><path d="M${wx+115} ${wy+206} C${wx+121} ${wy+170} ${wx+229} ${wy+170} ${wx+235} ${wy+206} Z" fill="#22d3cf"/>
+      <rect x="${wx+45}" y="${wy+226}" width="260" height="22" rx="11" fill="#e7f0fb" fill-opacity=".18"/><rect x="${wx+45}" y="${wy+264}" width="260" height="30" rx="15" fill="#a3e635"/></g>`+
+      bot({eye:'happy',aL:15,aR:118,cx:690,s:1.12});},
+  riesgo:()=>{
+    const cx=790,s=1.2,tx=cx-200*s,ty=1040-430*s;
+    const sh=`<g transform="translate(${tx} ${ty}) scale(${s})"><path d="M200 214 L300 244 C300 322 262 366 200 396 C138 366 100 322 100 244 Z" fill="#fbbf24" stroke="#b45309" stroke-width="8" stroke-linejoin="round"/><path d="M200 246 v62" stroke="#7c2d12" stroke-width="20" stroke-linecap="round"/><circle cx="200" cy="342" r="11" fill="#7c2d12"/></g>`;
+    return `<circle cx="790" cy="800" r="250" fill="#fbbf24" opacity=".14" filter="url(#blur14)"/>`+bot({eye:'normal',aL:112,aR:112,lenL:34,lenR:34,cx})+sh;},
+  humano:()=>{
+    const bb=bubble(470,640,176,86,'#fff',`<g fill="#06323a"><circle cx="526" cy="683" r="9"/><circle cx="558" cy="683" r="9"/><circle cx="590" cy="683" r="9"/></g>`,'l');
+    const b2=bubble(500,764,210,84,'#22d3cf',`<g stroke="#06323a" stroke-width="9" stroke-linecap="round"><path d="M536 792h138M536 818h86"/></g>`,'r');
+    return spot(820,780,250)+person(560,1050,1.1)+bb+b2+bot({eye:'happy',aL:15,aR:30,cx:870});},
+  gracias:()=>spot(790,780,260)+confetti(31,34)+bot({eye:'happy',aL:158,aR:158,cx:790})+
+    `<g fill="#a3e635">${[[560,560,12],[1020,700,10],[620,960,9]].map(a=>`<path transform="translate(${a[0]} ${a[1]}) scale(${a[2]/10})" d="M0 -22 L6 -6 L22 0 L6 6 L0 22 L-6 6 L-22 0 L-6 -6 Z"/>`).join('')}</g>`
+};
+
+const CARDS=[
+ {id:'bienvenida',scene:'bienvenida',eb:'Bienvenido',h:'Tu estrategia<br>merece un <em>método.</em>',sub:'Robots, backtesting y educación para MetaTrader 5.',note:'Plataforma educativa. No es asesoría financiera ni garantiza resultados.'},
+ {id:'ausencia',scene:'ausencia',eb:'Fuera de horario',h:'Descansamos.<br>Tu mensaje, <em>no.</em>',sub:'Te respondemos el siguiente día hábil.'},
+ {id:'planes-trader',scene:'trader',eb:'Membresía Trader',h:'Tu primer robot,<br><em>$197</em> al mes',li:['Robots DEMO ilimitados','5 robots en cuenta REAL','Backtesting en 34 activos','Alertas en tu canal de Telegram'],note:'Precio en MXN. El trading implica riesgo de pérdida.'},
+ {id:'planes-vip',scene:'vip',eb:'Membresía VIP · $330/mes',h:'Robots sin límite<br>y <em>alguien contigo</em>',li:['Robots DEMO y REAL ilimitados','Te ayudamos a conectarlos','Validamos tu estrategia','Backtesting y alertas en Telegram'],note:'Precio en MXN. El trading implica riesgo de pérdida.'},
+ {id:'robots',scene:'robots',eb:'Robots de trading',h:'Primero, DEMO.<br>Luego <em>decides tú.</em>',sub:'Backtesting en 34 activos antes de operar en real.',note:'Los resultados pasados no garantizan resultados futuros.'},
+ {id:'xm',scene:'xm',eb:'Cuenta XM',h:'Tu cuenta XM<br>en <em>2 pasos.</em>',sub:'Ábrela y conéctala a MetaTrader 5.'},
+ {id:'afiliados',scene:'afiliados',eb:'Afiliados',h:'Comparte lo<br>que <em>aprendes.</em>',sub:'Conoce el programa de afiliados y sus reglas.'},
+ {id:'acceso',scene:'acceso',eb:'Panel de alumnos',h:'Tu panel<br><em>te espera.</em>',sub:'Entra con tu cuenta. Si olvidaste tu contraseña, recupérala ahí mismo.'},
+ {id:'riesgo',scene:'riesgo',amber:true,eb:'Aviso importante',h:'Antes de operar,<br>entiende<br>el <em>riesgo.</em>',sub:'Puedes perder parte o todo tu capital. Lee el aviso completo.'},
+ {id:'humano',scene:'humano',eb:'Atención personal',h:'¿Prefieres hablar<br>con una <em>persona?</em>',sub:'Déjanos tu nombre y tu duda.'},
+ {id:'gracias',scene:'gracias',eb:'Gracias',h:'Gracias por<br><em>escribirnos.</em>',sub:'Aquí estamos si necesitas algo más.'}
+];
+
+document.getElementById('root').innerHTML=CARDS.map(c=>`
+<section class="card ${c.amber?'amber':''}" id="${c.id}">
+ <div class="stage"><svg viewBox="0 0 1080 1080">${DEFS}${floor()}${SCENES[c.scene]()}</svg></div>
+ <div class="logo"><img src="../public/img/logo-mextradebot.png" alt="MexTradeBot"></div>
+ <div class="copy"><div class="eyebrow">${c.eb}</div><h1>${c.h}</h1>
+  ${c.sub?`<p class="sub">${c.sub}</p>`:''}${c.li?`<ul>${c.li.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>
+ ${c.note?`<div class="note">${c.note}</div>`:''}
+ <div class="domain">mextradebot.com.mx</div>
+</section>`).join('');
+</script>
+</body>
+</html>

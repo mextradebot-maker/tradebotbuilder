@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Tarjetas WhatsApp MexTradeBot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg1:#f7f9fc; --bg2:#e2effb; --navy:#1e293b; --muted:#64748b;
+  --teal:#0e9a96; --teal-dark:#0b7f7c; --lime:#86d00f; --line-lime:#a3e635;
+  --amber:#b45309; --amber-bg:#fef3c7;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#cbd5e1;font-family:'Lexend','Segoe UI',sans-serif}
+.card{
+  position:relative;width:1080px;height:1080px;overflow:hidden;margin:0 0 24px;
+  background:
+    linear-gradient(rgba(30,41,59,.045) 1px,transparent 1px) 0 0/60px 60px,
+    linear-gradient(90deg,rgba(30,41,59,.045) 1px,transparent 1px) 0 0/60px 60px,
+    linear-gradient(180deg,var(--bg1),var(--bg2));
+  color:var(--navy);
+}
+.logo{position:absolute;left:70px;top:64px;width:278px;height:185px;background:#fff;border-radius:40px;
+  box-shadow:0 10px 30px rgba(30,41,59,.10);display:flex;align-items:center;justify-content:center}
+.logo img{width:236px;height:auto;display:block}
+.corner{position:absolute;right:70px;top:96px;text-align:right}
+.corner b{display:block;font-size:64px;font-weight:800;letter-spacing:-1px;line-height:1}
+.corner span{display:block;font-size:30px;color:var(--muted);margin-top:10px}
+.pill{position:absolute;left:80px;top:300px;background:var(--teal-dark);color:#fff;
+  font-weight:700;font-size:32px;letter-spacing:.14em;text-transform:uppercase;padding:14px 34px;border-radius:999px}
+.pill.amber{background:var(--amber)}
+.title{position:absolute;left:80px;top:392px;right:70px;font-weight:800;font-size:98px;line-height:1.06;letter-spacing:-2.5px}
+.title em{font-style:normal;color:var(--teal)}
+.list{position:absolute;left:80px;top:624px;width:610px;list-style:none;padding:0}
+.list li{display:flex;align-items:center;gap:22px;font-size:38px;font-weight:600;line-height:1.25;margin-bottom:26px}
+.list li::before{content:"";flex:none;width:20px;height:20px;border-radius:50%;background:var(--lime);
+  box-shadow:0 0 0 8px rgba(134,208,15,.18)}
+.art{position:absolute;right:64px;top:636px;width:274px;height:274px}
+.art svg{width:100%;height:100%;display:block;overflow:visible}
+.candles{position:absolute;left:0;right:0;bottom:0;height:200px}
+.domain{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);background:#fff;border-radius:999px;padding:10px 34px;box-shadow:0 6px 18px rgba(30,41,59,.12);font-size:30px;font-weight:600;color:var(--navy);letter-spacing:.02em;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const ART = {
+  bienvenida:`<svg viewBox="0 0 330 330"><rect x="20" y="40" width="290" height="190" rx="46" fill="#0e9a96"/><path d="M96 226 L74 292 L152 232 Z" fill="#0e9a96"/><circle cx="105" cy="135" r="17" fill="#fff"/><circle cx="165" cy="135" r="17" fill="#fff"/><circle cx="225" cy="135" r="17" fill="#fff"/></svg>`,
+  ausencia:`<svg viewBox="0 0 330 330"><circle cx="165" cy="165" r="140" fill="#fff" stroke="#1e293b" stroke-width="16"/><g stroke="#cbd5e1" stroke-width="8" stroke-linecap="round"><path d="M165 44v22M165 264v22M44 165h22M264 165h22"/></g><path d="M165 165V92" stroke="#1e293b" stroke-width="16" stroke-linecap="round"/><path d="M165 165l52 32" stroke="#0e9a96" stroke-width="16" stroke-linecap="round"/><circle cx="165" cy="165" r="14" fill="#1e293b"/></svg>`,
+  robots:`<svg viewBox="0 0 330 330"><line x1="165" y1="22" x2="165" y2="70" stroke="#1e293b" stroke-width="12" stroke-linecap="round"/><circle cx="165" cy="20" r="16" fill="#86d00f"/><rect x="62" y="70" width="206" height="170" rx="44" fill="#1e293b"/><rect x="34" y="124" width="28" height="62" rx="12" fill="#0e9a96"/><rect x="268" y="124" width="28" height="62" rx="12" fill="#0e9a96"/><circle cx="122" cy="148" r="22" fill="#a3e635"/><circle cx="208" cy="148" r="22" fill="#a3e635"/><rect x="118" y="198" width="94" height="16" rx="8" fill="#0e9a96"/><rect x="92" y="252" width="146" height="54" rx="20" fill="#0e9a96"/></svg>`,
+  xm:`<svg viewBox="0 0 330 330"><circle cx="78" cy="165" r="62" fill="#0e9a96"/><circle cx="252" cy="165" r="62" fill="#1e293b"/><path d="M146 165h38m-14-18l18 18-18 18" stroke="#86d00f" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="78" y="190" text-anchor="middle" font-family="Lexend,sans-serif" font-weight="800" font-size="70" fill="#fff">1</text><text x="252" y="190" text-anchor="middle" font-family="Lexend,sans-serif" font-weight="800" font-size="70" fill="#fff">2</text></svg>`,
+  afiliados:`<svg viewBox="0 0 330 330"><g stroke="#1e293b" stroke-width="10" stroke-linecap="round"><line x1="165" y1="165" x2="165" y2="40"/><line x1="165" y1="165" x2="52" y2="228"/><line x1="165" y1="165" x2="278" y2="228"/></g><circle cx="165" cy="165" r="52" fill="#0e9a96"/><circle cx="165" cy="40" r="32" fill="#1e293b"/><circle cx="52" cy="228" r="32" fill="#1e293b"/><circle cx="278" cy="228" r="32" fill="#1e293b"/><circle cx="165" cy="165" r="18" fill="#fff"/></svg>`,
+  acceso:`<svg viewBox="0 0 330 330"><rect x="10" y="40" width="310" height="250" rx="30" fill="#fff" stroke="#1e293b" stroke-width="12"/><path d="M10 100h310" stroke="#1e293b" stroke-width="12"/><circle cx="165" cy="168" r="30" fill="#0e9a96"/><path d="M108 262c6-38 34-56 57-56s51 18 57 56" fill="#0e9a96"/><circle cx="44" cy="70" r="7" fill="#86d00f"/><circle cx="68" cy="70" r="7" fill="#cbd5e1"/><circle cx="92" cy="70" r="7" fill="#cbd5e1"/></svg>`,
+  riesgo:`<svg viewBox="0 0 330 330"><path d="M165 24L312 286H18Z" fill="#fef3c7" stroke="#b45309" stroke-width="16" stroke-linejoin="round"/><path d="M165 112v88" stroke="#b45309" stroke-width="22" stroke-linecap="round"/><circle cx="165" cy="240" r="13" fill="#b45309"/></svg>`,
+  humano:`<svg viewBox="0 0 330 330"><rect x="10" y="30" width="220" height="130" rx="40" fill="#1e293b"/><path d="M60 156l-14 48 58-40Z" fill="#1e293b"/><rect x="100" y="180" width="220" height="130" rx="40" fill="#0e9a96"/><path d="M270 306l14 36-52-38Z" fill="#0e9a96"/><g fill="#fff"><circle cx="82" cy="95" r="12"/><circle cx="120" cy="95" r="12"/><circle cx="158" cy="95" r="12"/></g><g stroke="#fff" stroke-width="12" stroke-linecap="round"><path d="M140 245h140M140 275h90"/></g></svg>`,
+  gracias:`<svg viewBox="0 0 330 330"><circle cx="165" cy="165" r="140" fill="#0e9a96"/><path d="M98 170l47 47 90-102" stroke="#fff" stroke-width="26" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+
+const CARDS = [
+  {id:'bienvenida', pill:'Bienvenido', t:['Bienvenido a','<em>MexTradeBot</em>'],
+   li:['Educación en trading','Robots para MetaTrader 5','Herramientas de análisis']},
+  {id:'ausencia', pill:'Fuera de horario', t:['Ahora estamos','<em>fuera de horario</em>'],
+   li:['Te respondemos el siguiente día hábil','Mira los planes mientras tanto']},
+  {id:'robots', pill:'Robots de trading', t:['Así funcionan','<em>nuestros robots</em>'],
+   li:['Para MetaTrader 5','Pruébalos primero en DEMO','Backtesting en 34 activos']},
+  {id:'xm', pill:'Cuenta XM', t:['Abre y conecta','<em>tu cuenta XM</em>'],
+   li:['Guía paso a paso','Registro de tu cuenta','Conexión con MetaTrader 5']},
+  {id:'afiliados', pill:'Afiliados', t:['Programa de','<em>afiliados</em>'],
+   li:['Conoce cómo funciona','Lee las reglas del programa']},
+  {id:'acceso', pill:'Panel de alumnos', t:['Entra a tu','<em>panel de alumno</em>'],
+   li:['Inicia sesión','Recupera tu contraseña aquí']},
+  {id:'riesgo', pill:'Aviso importante', amber:true, t:['Operar implica','<em>riesgo de pérdida</em>'],
+   li:['Puedes perder tu capital','Lee el aviso completo']},
+  {id:'humano', pill:'Atención personal', t:['Hablemos con','<em>una persona</em>'],
+   li:['Déjanos tu nombre','Cuéntanos tu duda']},
+  {id:'gracias', pill:'Gracias', t:['Gracias por','<em>escribirnos</em>'],
+   li:['Aquí estamos si necesitas algo más']}
+];
+
+// Línea de velas determinista (mismo motivo que el logo y las tarjetas de planes)
+function candles(seed){
+  let s=seed*9301+49297; const r=()=>{s=(s*9301+49297)%233280;return s/233280};
+  const n=18, w=1080/n; let y=120, pts=[], out='';
+  for(let i=0;i<n;i++){
+    y=Math.max(50,Math.min(150,y+(r()-.5)*44));
+    const cx=i*w+w/2, h=14+r()*26, up=r()>.45;
+    out+=`<line x1="${cx}" y1="${y-h-14}" x2="${cx}" y2="${y+h+14}" stroke="${up?'#0e9a96':'#94a3b8'}" stroke-width="3" opacity=".55"/>`+
+         `<rect x="${cx-10}" y="${y-h/2}" width="20" height="${h}" rx="3" fill="${up?'#0e9a96':'#cbd5e1'}" opacity=".65"/>`;
+    pts.push([cx,y]);
+  }
+  const d='M'+pts.map(p=>p.join(' ')).join(' L');
+  return `<svg class="candles" viewBox="0 0 1080 200" preserveAspectRatio="none">${out}<path d="${d}" fill="none" stroke="#a3e635" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+document.getElementById('root').innerHTML = CARDS.map((c,i)=>`
+<section class="card" id="${c.id}">
+  <div class="logo"><img src="../public/img/logo-mextradebot.png" alt="MexTradeBot"></div>
+  <div class="pill ${c.amber?'amber':''}">${c.pill}</div>
+  <h1 class="title">${c.t.join('<br>')}</h1>
+  <ul class="list">${c.li.map(x=>`<li>${x}</li>`).join('')}</ul>
+  <div class="art">${ART[c.id]}</div>
+  ${candles(i+3)}
+  <div class="domain">mextradebot.com.mx</div>
+</section>`).join('');
+</script>
+</body>
+</html>

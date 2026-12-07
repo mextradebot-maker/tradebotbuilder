@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Miniaturas YouTube MexTradeBot</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--lime:#a3e635;--teal:#22d3cf}
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+.th{position:relative;width:1280px;height:720px;overflow:hidden;margin:0 0 20px;color:#fff}
+.art{position:absolute;inset:0}.art svg{width:1280px;height:720px;display:block;overflow:visible}
+.tx{position:absolute;left:60px}
+h1{font-weight:900;line-height:.98;letter-spacing:-3px;text-shadow:0 6px 0 rgba(0,0,0,.32)}
+h1 em{font-style:normal;color:var(--lime)}
+.chip{display:inline-block;padding:10px 28px;border-radius:999px;font-weight:800;font-size:34px;letter-spacing:.12em;text-transform:uppercase}
+.sub{font-weight:600;line-height:1.2}
+.brand{position:absolute;left:36px;bottom:28px;width:150px;height:76px;background:#fff;border-radius:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.brand img{width:118px;display:block}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="D"></defs></svg>
+<div id="root"></div>
+<script src="common.js"></script>
+<script>
+document.getElementById('D').innerHTML = DEFS.replace(/^<defs>|<\/defs>$/g,'');
+const W=1280,H=720;
+const svg=(inner)=>`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+const T=(x,y,t,sz,fill,extra='')=>`<text x="${x}" y="${y}" font-family="Lexend,sans-serif" font-weight="800" font-size="${sz}" fill="${fill}" ${extra}>${t}</text>`;
+
+function gauge(cx,cy,r){
+  let o=`<path d="M${cx-r} ${cy} A ${r} ${r} 0 0 1 ${cx+r} ${cy}" fill="none" stroke="#0b2a3f" stroke-width="46" stroke-linecap="round"/>`;
+  o+=`<path d="M${cx-r} ${cy} A ${r} ${r} 0 0 1 ${cx+r} ${cy}" fill="none" stroke="url(#gG)" stroke-width="30" stroke-linecap="round"/>`;
+  for(let i=0;i<=10;i++){const a=Math.PI*(1-i/10);const x1=cx+Math.cos(a)*(r-40),y1=cy-Math.sin(a)*(r-40),x2=cx+Math.cos(a)*(r-68),y2=cy-Math.sin(a)*(r-68);
+    o+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#7aa6c9" stroke-width="${i%5?4:8}" stroke-linecap="round"/>`}
+  const a=Math.PI*(1-.62);const nx=cx+Math.cos(a)*(r-50),ny=cy-Math.sin(a)*(r-50);
+  o+=`<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="#fff" stroke-width="14" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="26" fill="#a3e635"/><circle cx="${cx}" cy="${cy}" r="10" fill="#0b2a3f"/>`;
+  return `<defs><linearGradient id="gG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3cf"/><stop offset="1" stop-color="#a3e635"/></linearGradient></defs>`+o;
+}
+function node(x,y,w,h,label,fill,tc,sz=40){
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="24" fill="${fill}" stroke="#ffffff" stroke-opacity=".25" stroke-width="3"/>`+T(x+w/2,y+h/2+sz*.36,label,sz,tc,'text-anchor="middle"');
+}
+function arrow(x1,y1,x2,y2){
+  const a=Math.atan2(y2-y1,x2-x1),h=16;
+  const p=[[x2,y2],[x2-h*Math.cos(a-.5),y2-h*Math.sin(a-.5)],[x2-h*Math.cos(a+.5),y2-h*Math.sin(a+.5)]].map(q=>q.join(',')).join(' ');
+  return `<line x1="${x1}" y1="${y1}" x2="${x2-h*.7*Math.cos(a)}" y2="${y2-h*.7*Math.sin(a)}" stroke="#a3e635" stroke-width="8" stroke-linecap="round"/><polygon points="${p}" fill="#a3e635"/>`;
+}
+function tile(x,y,w,h,label,col,icon){
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="30" fill="${col}" fill-opacity=".18" stroke="${col}" stroke-width="4"/>`+icon+T(x+w/2,y+h-26,label,30,'#fff','text-anchor="middle" letter-spacing="2"');
+}
+function codeLines(seed,x0,y0,n,col){
+  const r=rng(seed);const words=['if','precio','>','media','comprar()','else','cerrar()','riesgo','<=','stop','while','true','señal','==','lote'];
+  let o='';for(let i=0;i<n;i++){let s='';const k=2+Math.floor(r()*4);for(let j=0;j<k;j++)s+=words[Math.floor(r()*words.length)]+' ';
+    o+=`<text x="${x0+(r()>.6?40:0)}" y="${y0+i*40}" font-family="Consolas,monospace" font-size="30" fill="${col}" opacity="${.08+r()*.10}">${s}</text>`}
+  return o;
+}
+const logo=`<div class="brand"><img src="../public/img/logo-mextradebot.png" alt=""></div>`;
+
+const CARDS=[
+// 1 — la plataforma
+{id:'01-mextradebot',
+ bg:'radial-gradient(900px 700px at 80% 60%,rgba(34,211,207,.34),transparent 62%),linear-gradient(180deg,#050e19,#09203a 65%,#050e19)',
+ art:svg(wall(730,110,520,400,5,.5)+bot({cx:1075,bottom:700,s:1.35,eye:'happy',aL:40,aR:15})),
+ html:`<div class="tx" style="top:62px"><span class="chip" style="background:#22d3cf;color:#04222b">Así funciona</span></div>
+ <div class="tx" style="top:150px"><h1 style="font-size:124px">MEXTRADE<br><em>BOT</em></h1></div>
+ <div class="tx" style="top:462px"><div class="sub" style="font-size:54px">Robots para MetaTrader 5</div>
+ <div style="margin-top:18px"><span class="chip" style="background:#a3e635;color:#0a2a00;font-size:38px">DEMO primero</span></div></div>`},
+// 2 — trading algorítmico
+{id:'02-trading-algoritmico',
+ bg:'linear-gradient(100deg,#04101c 0%,#06213a 60%,#0a3350 100%)',
+ art:svg(wall(0,150,1280,470,11,.55)+`<defs><linearGradient id="gFade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050e19" stop-opacity=".85"/><stop offset=".62" stop-color="#050e19" stop-opacity=".75"/><stop offset="1" stop-color="#050e19" stop-opacity="0"/></linearGradient></defs><rect x="0" y="0" width="1280" height="720" fill="url(#gFade)"/>`+bot({cx:1090,bottom:705,s:1.3,eye:'wink',rot:5,aR:38})),
+ html:`<div class="tx" style="top:110px"><h1 style="font-size:140px">TRADING</h1><h1 style="font-size:100px"><em>ALGORÍTMICO</em></h1></div>
+ <div class="tx" style="top:440px;width:700px"><div class="sub" style="font-size:50px;color:#cfe6f3">Operar con reglas,<br>no con impulsos</div></div>`},
+// 3 — rentabilidad: cómo se mide
+{id:'03-rentabilidad',
+ bg:'radial-gradient(800px 640px at 74% 52%,rgba(129,140,248,.30),transparent 62%),linear-gradient(160deg,#0a0e33,#17195a 60%,#080a2a)',
+ art:svg(gauge(980,400,205)+bot({cx:1135,bottom:706,s:0.72,eye:'normal',aL:25,aR:50})),
+ html:`<div class="tx" style="top:62px"><span class="chip" style="background:#fbbf24;color:#2a1a00">Rentabilidad</span></div>
+ <div class="tx" style="top:150px"><h1 style="font-size:150px">¿CÓMO<br>SE <em>MIDE</em>?</h1></div>
+ <div class="tx" style="top:550px"><div class="sub" style="font-size:44px;color:#c7c9ff">El número que hay que entender</div></div>`},
+// 4 — reglas no corazonadas
+{id:'04-algoritmos-reglas',
+ bg:'radial-gradient(760px 620px at 78% 36%,rgba(167,139,250,.34),transparent 62%),linear-gradient(160deg,#12063a,#2a1070 60%,#12063a)',
+ art:svg(
+  node(820,90,150,96,'SI','#22d3cf','#04222b',46)+arrow(974,138,1016,138)+node(1020,90,230,96,'ENTONCES','#fff','#2a1070',29)+
+  arrow(1105,190,1105,236)+node(960,240,290,96,'EJECUTA','#a3e635','#122a00',42)+
+  bot({cx:1080,bottom:706,s:0.82,eye:'happy',aL:10,aR:40})),
+ html:`<div class="tx" style="top:56px"><h1 style="font-size:168px"><em>REGLAS</em></h1></div>
+ <div class="tx" style="top:250px"><h1 style="font-size:130px">NO</h1><h1 style="font-size:100px;margin-top:6px">CORAZONADAS</h1></div>
+ <div class="tx" style="top:560px"><div class="sub" style="font-size:42px;color:#ddd6fe">Algoritmos de trading</div></div>`},
+// 5 — qué es un algoritmo (claro)
+{id:'05-que-es-un-algoritmo',
+ bg:'radial-gradient(700px 560px at 78% 52%,rgba(34,211,207,.22),transparent 62%),linear-gradient(135deg,#f7fbff,#d3e9fa)',
+ art:svg(`<circle cx="1090" cy="420" r="300" fill="#22d3cf" fill-opacity=".14"/><circle cx="1090" cy="420" r="210" fill="#22d3cf" fill-opacity=".14"/>`+bot({cx:1100,bottom:706,s:1.3,eye:'happy',aL:45,aR:15})),
+ html:`<div class="tx" style="top:70px;color:#0b2a45"><h1 style="font-size:112px;text-shadow:none;color:#0b2a45">¿QUÉ ES<br>UN</h1><h1 style="font-size:116px;text-shadow:none;color:#0b7f7c;margin-top:2px">ALGORITMO<span style="color:#86d00f">?</span></h1></div>
+ <div class="tx" style="top:520px"><span class="chip" style="background:#0b2a45;color:#a3e635;font-size:36px">Explicado fácil</span></div>`},
+// 6 — mercado bursátil
+{id:'06-mercado-bursatil',
+ bg:'linear-gradient(180deg,#050c18,#0b1f38 70%,#050c18)',
+ art:svg(wall(-10,310,1300,400,21,.95)+bot({cx:1130,bottom:760,s:1.1,eye:'normal',aL:48,aR:20})),
+ html:`<div class="tx" style="top:46px"><h1 style="font-size:152px">MERCADO</h1><h1 style="font-size:152px"><em>BURSÁTIL</em></h1></div>
+ <div class="tx" style="top:352px;left:62px"><span class="chip" style="background:#ef4444;color:#fff;font-size:38px">Lo básico</span></div>`},
+// 7 — clasificación de activos
+{id:'07-clasificacion-activos',
+ bg:'radial-gradient(760px 600px at 76% 56%,rgba(34,211,207,.24),transparent 62%),linear-gradient(160deg,#04222b,#0a3a4a 58%,#04151f)',
+ art:svg(
+  tile(830,110,210,230,'DIVISAS','#22d3cf',`<circle cx="935" cy="210" r="50" fill="#22d3cf"/>`+T(935,232,'$',66,'#04222b','text-anchor="middle"'))+
+  tile(1055,110,210,230,'ÍNDICES','#a3e635',`<g fill="#a3e635"><rect x="1110" y="200" width="24" height="58" rx="5"/><rect x="1142" y="174" width="24" height="84" rx="5"/><rect x="1174" y="146" width="24" height="112" rx="5"/></g>`)+
+  tile(830,370,210,230,'METALES','#fbbf24',`<ellipse cx="935" cy="478" rx="62" ry="36" fill="#fbbf24"/><ellipse cx="935" cy="468" rx="62" ry="36" fill="#fde68a"/>`)+
+  tile(1055,370,210,230,'ENERGÍA','#f87171',`<path d="M1170 425 L1138 484 L1164 484 L1148 536 L1206 470 L1178 470 L1196 425 Z" fill="#f87171"/>`)+
+  bot({cx:200,bottom:708,s:0.95,eye:'happy',aL:15,aR:42})),
+ html:`<div class="tx" style="top:60px"><h1 style="font-size:86px">CLASIFICACIÓN</h1><h1 style="font-size:96px;margin-top:6px"><em>DE ACTIVOS</em></h1></div>
+ <div class="tx" style="top:420px;left:350px;width:320px"><div class="sub" style="font-size:42px;color:#cfe6f3">Qué hay para operar y cómo se agrupa</div></div>`},
+// 8 — trading con algoritmos (terminal)
+{id:'08-trading-con-algoritmos',
+ bg:'radial-gradient(700px 600px at 78% 60%,rgba(163,230,53,.22),transparent 62%),linear-gradient(180deg,#010406,#04121a 70%,#010406)',
+ art:svg(codeLines(8,40,70,16,'#22d3cf')+bot({cx:1090,bottom:706,s:1.4,eye:'normal',aL:15,aR:15})),
+ html:`<div class="tx" style="top:90px"><h1 style="font-size:150px">TRADING</h1><h1 style="font-size:96px;color:#22d3cf;margin-top:4px">CON</h1><h1 style="font-size:106px"><em>ALGORITMOS</em></h1></div>`}
+];
+
+document.getElementById('root').innerHTML=CARDS.map(c=>`
+<section class="th" id="${c.id}" style="background:${c.bg}">
+  <div class="art">${c.art}</div>${c.html}${logo}
+</section>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Banner animales en traje MexTradeBot</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+#b{position:relative;width:2560px;height:1440px;overflow:hidden;color:#fff;
+  background:radial-gradient(1500px 900px at 50% 55%,rgba(34,211,207,.18),transparent 65%),linear-gradient(180deg,#040b16,#07213a 55%,#040b16)}
+.art{position:absolute;inset:0}.art svg{width:2560px;height:1440px;display:block;overflow:visible}
+.safe{position:absolute;left:507px;top:508px;width:1546px;height:423px;display:flex;align-items:center;gap:56px}
+.logo{flex:none;width:400px;height:300px;background:#fff;border-radius:56px;display:flex;align-items:center;justify-content:center;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.logo img{width:330px;display:block}
+.tx h1{font-weight:900;font-size:98px;line-height:1.0;letter-spacing:-3px;text-shadow:0 6px 0 rgba(0,0,0,.30)}
+.tx h1 em{font-style:normal;color:#a3e635}
+.chip{display:inline-block;margin-top:26px;padding:12px 34px;border-radius:999px;background:#22d3cf;color:#04222b;font-weight:800;font-size:40px;letter-spacing:.1em;text-transform:uppercase}
+.url{margin-top:16px;font-size:34px;font-weight:600;color:#9fb6d1;letter-spacing:.04em}
+.guide{display:none;position:absolute;left:507px;top:508px;width:1546px;height:423px;border:4px dashed #ff3b6b}
+body.g .guide{display:block}
+body.sin .safe{display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="D"></defs></svg>
+<div id="b"><div class="art" id="art"></div>
+ <div class="safe"><div class="logo"><img src="../public/img/logo-mextradebot.png" alt=""></div>
+  <div class="tx"><h1>ROBOTS PARA<br><em>METATRADER 5</em></h1>
+  <span class="chip">Pruébalos primero en DEMO</span><div class="url">mextradebot.com.mx</div></div></div>
+ <div class="guide"></div></div>
+<script src="common.js"></script>
+<script>
+document.getElementById('D').innerHTML = DEFS.replace(/^<defs>|<\/defs>$/g,'');
+if(location.hash==='#guia')document.body.classList.add('g');
+if(location.hash==='#sin')document.body.classList.add('sin');
+
+const GR=`<defs>
+<radialGradient id="fBear" cx=".5" cy=".38" r=".7"><stop offset="0" stop-color="#a87146"/><stop offset=".7" stop-color="#6a4226"/><stop offset="1" stop-color="#432714"/></radialGradient>
+<radialGradient id="fBull" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#5a4033"/><stop offset=".7" stop-color="#2f211b"/><stop offset="1" stop-color="#17100d"/></radialGradient>
+<linearGradient id="horn" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8f7a5c"/><stop offset=".5" stop-color="#e9dcc0"/><stop offset="1" stop-color="#fff7e2"/></linearGradient>
+<linearGradient id="jNavy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e3566"/><stop offset="1" stop-color="#0a1630"/></linearGradient>
+<linearGradient id="jChar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3a3a"/><stop offset="1" stop-color="#0c1414"/></linearGradient>
+<linearGradient id="snout" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8c9a0"/><stop offset="1" stop-color="#c79c70"/></linearGradient>
+<linearGradient id="snoutB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2b79d"/><stop offset="1" stop-color="#b9876d"/></linearGradient>
+<linearGradient id="tieR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef4444"/><stop offset="1" stop-color="#9f1239"/></linearGradient>
+<linearGradient id="tieG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#15803d"/></linearGradient>
+</defs>`;
+
+function torso(jk,tie,rim){
+  return `
+  <ellipse cx="200" cy="300" rx="78" ry="46" fill="${jk==='jNavy'?'#5a3722':'#2a1d17'}"/>
+  <path d="M10 600 L10 400 Q10 330 100 312 L300 312 Q390 330 390 400 L390 600 Z" fill="url(#${jk})" stroke="${rim}" stroke-opacity=".55" stroke-width="3"/>
+  <polygon points="146,312 254,312 200,440" fill="#f3f7fc"/>
+  <polygon points="146,312 178,312 200,356" fill="#d7e1ee"/><polygon points="254,312 222,312 200,356" fill="#d7e1ee"/>
+  <path d="M96 316 L146 312 L200 440 L166 486 L84 404 Z" fill="#fff" fill-opacity=".07" stroke="${rim}" stroke-opacity=".5" stroke-width="3"/>
+  <path d="M304 316 L254 312 L200 440 L234 486 L316 404 Z" fill="#fff" fill-opacity=".07" stroke="${rim}" stroke-opacity=".5" stroke-width="3"/>
+  <polygon points="187,340 213,340 209,362 191,362" fill="url(#${tie})"/>
+  <polygon points="191,362 209,362 224,476 200,498 176,476" fill="url(#${tie})"/>
+  <polygon points="288,430 318,424 322,436 292,444" fill="#a3e635"/>
+  <circle cx="200" cy="520" r="5" fill="#fff" fill-opacity=".5"/>`;
+}
+function bear(x,y,s){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+  ${torso('jNavy','tieR','#22d3cf')}
+  <circle cx="86" cy="76" r="52" fill="url(#fBear)"/><circle cx="86" cy="76" r="29" fill="#d49a72"/>
+  <circle cx="314" cy="76" r="52" fill="url(#fBear)"/><circle cx="314" cy="76" r="29" fill="#d49a72"/>
+  <ellipse cx="200" cy="172" rx="138" ry="122" fill="url(#fBear)" stroke="#22d3cf" stroke-opacity=".35" stroke-width="3"/>
+  <ellipse cx="200" cy="214" rx="68" ry="52" fill="url(#snout)"/>
+  <ellipse cx="200" cy="192" rx="28" ry="18" fill="#1a110d"/><ellipse cx="192" cy="186" rx="8" ry="4" fill="#fff" fill-opacity=".55"/>
+  <path d="M200 208 L200 226 M176 234 Q200 250 224 234" stroke="#1a110d" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="148" cy="150" rx="15" ry="18" fill="#120b08"/><circle cx="142" cy="143" r="5.5" fill="#fff"/>
+  <ellipse cx="252" cy="150" rx="15" ry="18" fill="#120b08"/><circle cx="246" cy="143" r="5.5" fill="#fff"/>
+  <path d="M118 124 L172 138 M282 124 L228 138" stroke="#2b1a12" stroke-width="11" stroke-linecap="round"/>
+  </g>`;
+}
+function bull(x,y,s){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+  ${torso('jChar','tieG','#a3e635')}
+  <path d="M112 100 C58 96 22 62 20 -6 C66 26 112 52 146 84 Z" fill="url(#horn)" stroke="#7a6a50" stroke-width="2"/>
+  <path d="M288 100 C342 96 378 62 380 -6 C334 26 288 52 254 84 Z" fill="url(#horn)" stroke="#7a6a50" stroke-width="2"/>
+  <ellipse cx="56" cy="148" rx="48" ry="23" transform="rotate(-24 56 148)" fill="url(#fBull)"/><ellipse cx="62" cy="150" rx="30" ry="12" transform="rotate(-24 62 150)" fill="#c98a76"/>
+  <ellipse cx="344" cy="148" rx="48" ry="23" transform="rotate(24 344 148)" fill="url(#fBull)"/><ellipse cx="338" cy="150" rx="30" ry="12" transform="rotate(24 338 150)" fill="#c98a76"/>
+  <path d="M84 108 Q200 36 316 108 Q338 190 302 252 Q292 306 200 310 Q108 306 98 252 Q62 190 84 108 Z" fill="url(#fBull)" stroke="#a3e635" stroke-opacity=".35" stroke-width="3"/>
+  <ellipse cx="200" cy="254" rx="86" ry="54" fill="url(#snoutB)"/>
+  <ellipse cx="168" cy="252" rx="12" ry="19" fill="#2a1712"/><ellipse cx="232" cy="252" rx="12" ry="19" fill="#2a1712"/>
+  <path d="M180 296 Q200 306 220 296" stroke="#2a1712" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M178 276 A22 22 0 1 0 222 276" stroke="#fbbf24" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <ellipse cx="146" cy="178" rx="16" ry="15" fill="#0d0806"/><circle cx="140" cy="172" r="5.5" fill="#fff"/>
+  <ellipse cx="254" cy="178" rx="16" ry="15" fill="#0d0806"/><circle cx="248" cy="172" r="5.5" fill="#fff"/>
+  <path d="M112 152 L172 168 M288 152 L228 168" stroke="#120b08" stroke-width="12" stroke-linecap="round"/>
+  </g>`;
+}
+
+function velas(seed,y0,h,n,op,sw){
+  const r=rng(seed),w=2560/n;let v=h*.5,c='',pts=[];
+  for(let i=0;i<n;i++){
+    v=Math.max(h*.12,Math.min(h*.88,v+(r()-.5)*h*.16));
+    const cx=i*w+w/2,ch=10+r()*h*.07,up=r()>.42,col=up?'#22d3cf':'#5b7aa3';
+    c+=`<line x1="${cx}" y1="${y0+v-ch-18}" x2="${cx}" y2="${y0+v+ch+18}" stroke="${col}" stroke-width="${sw}"/><rect x="${cx-sw*2.4}" y="${y0+v-ch/2}" width="${sw*4.8}" height="${ch}" rx="3" fill="${col}"/>`;
+    pts.push(`${cx},${y0+v}`);
+  }
+  return `<g opacity="${op}">${c}<polyline points="${pts.join(' ')}" fill="none" stroke="#a3e635" stroke-width="${sw*2.4}" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/></g>`;
+}
+function grid(){let o='<g stroke="#22d3cf" stroke-opacity=".10" stroke-width="2">';
+  for(let y=120;y<1440;y+=160)o+=`<line x1="0" y1="${y}" x2="2560" y2="${y}"/>`;
+  for(let x=0;x<2560;x+=200)o+=`<line x1="${x}" y1="0" x2="${x}" y2="1440"/>`;return o+'</g>';}
+const sv=(i)=>`<svg viewBox="0 0 2560 1440" xmlns="http://www.w3.org/2000/svg">${GR}${i}</svg>`;
+const S=1.6;
+document.getElementById('art').innerHTML=sv(
+  grid()+velas(31,120,520,64,.20,3)+velas(5,520,620,48,.34,4)+velas(9,820,520,34,.55,6)+
+  stars(7,50,40,40,2520,1400,'#9fe8ff')+
+  `<circle cx="220" cy="900" r="520" fill="#ef4444" fill-opacity=".16" filter="url(#blur14)"/>`+
+  `<circle cx="2340" cy="900" r="520" fill="#4ade80" fill-opacity=".16" filter="url(#blur14)"/>`+
+  bear(-60,500,S)+bull(1940,500,S)
+);
+</script>
+</body>
+</html>

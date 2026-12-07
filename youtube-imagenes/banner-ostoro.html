@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Banner oso y toro MexTradeBot</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+#b{position:relative;width:2560px;height:1440px;overflow:hidden;color:#fff;background:#030a18 url(banner/oso-toro-base-bajada.png) 0 0/2560px 1440px no-repeat}
+/* centro despejado: entre el oso (hasta ~x690) y el toro (desde ~x1896) */
+.safe{position:absolute;left:740px;top:508px;width:1080px;height:423px;display:flex;align-items:center;gap:44px}
+.logo{flex:none;width:300px;height:226px;background:#fff;border-radius:44px;display:flex;align-items:center;justify-content:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.logo img{width:250px;display:block}
+.tx h1{font-weight:900;font-size:80px;line-height:1.0;letter-spacing:-2.5px;text-shadow:0 5px 0 rgba(0,0,0,.35),0 0 40px rgba(3,10,24,.8)}
+.tx h1 em{font-style:normal;color:#a3e635}
+.chip{display:inline-block;margin-top:22px;padding:10px 28px;border-radius:999px;background:#22d3cf;color:#04222b;font-weight:800;font-size:32px;letter-spacing:.09em;text-transform:uppercase}
+.url{margin-top:14px;font-size:30px;font-weight:600;color:#b6c9e2;letter-spacing:.04em;text-shadow:0 0 20px rgba(3,10,24,.9)}
+.guide{display:none;position:absolute;left:507px;top:508px;width:1546px;height:423px;border:4px dashed #ff3b6b}
+body.g .guide{display:block}
+body.sin .safe{display:none}
+</style>
+</head>
+<body>
+<div id="b">
+ <div class="safe"><div class="logo"><img src="../public/img/logo-mextradebot.png" alt=""></div>
+  <div class="tx"><h1>ROBOTS PARA<br><em>METATRADER 5</em></h1>
+  <span class="chip">Pruébalos primero en DEMO</span><div class="url">mextradebot.com.mx</div></div></div>
+ <div class="guide"></div></div>
+<script>
+if(location.hash==='#guia')document.body.classList.add('g');
+if(location.hash==='#sin')document.body.classList.add('sin');
+</script>
+</body>
+</html>

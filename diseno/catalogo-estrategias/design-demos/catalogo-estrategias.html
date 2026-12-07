@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catálogo de Estrategias — MexTradeBot</title>
+<!--
+  Assumptions / reasoning (junior-pass notes):
+  - Paleta tomada de CLAUDE.md §10 (MexTradeBot): azules corporativos + verde/rojo de P&L + fondos oscuros.
+    No se inventó ningún color nuevo: #0B1220 (fondo), #121B2E (superficie), #1A2740 (borde),
+    #2E6FF2 (azul acento/marca), #19C37D (verde alcista/P&L+), #F0455C (rojo bajista/P&L-).
+  - Tipografía: sans geométrica para UI (system-ui) + una mono para cifras (precio/expectativa),
+    porque es un producto "datos-céntrico" — las cifras alineadas en tabular-nums se leen como una terminal
+    de trading, no como una landing page genérica.
+  - Datos de ejemplo (XAUUSD, EURUSD, etc.) son ILUSTRATIVOS — así se marca explícitamente en el badge
+    "vista de ejemplo", para no fingir que es la API real.
+  - Dos pantallas en un solo archivo (toggle con JS mínimo) para que se puedan comparar sin recargar:
+    1) Catálogo — selector de las 3 estrategias.
+    2) Detalle de "Swing Express" — reseña + lista de activos candidatos en vivo.
+  - "En vivo" se representa con un punto pulsante + hora del último refresco, no con un ícono decorativo.
+  - Nada de iconografía decorativa por renglón (anti-slop §6.2) — las únicas marcas visuales son
+    las que cargan información real: la dirección (▲ alcista) y el estado "en posición".
+-->
+<style>
+  :root{
+    --bg: #0B1220;
+    --surface: #121B2E;
+    --surface-2: #17213A;
+    --border: #1F2C47;
+    --text: #E6ECF7;
+    --text-dim: #8696B5;
+    --brand: #2E6FF2;
+    --brand-soft: #1B3C7A;
+    --up: #19C37D;
+    --up-soft: rgba(25,195,125,0.12);
+    --down: #F0455C;
+    --down-soft: rgba(240,69,92,0.12);
+  }
+  *{ box-sizing: border-box; }
+  html,body{
+    margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono{ font-family: "SF Mono", "Cascadia Mono", ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+
+  .shell{ max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+
+  .topbar{ display:flex; align-items:center; justify-content:space-between; margin-bottom: 28px; }
+  .brand{ display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.2px; }
+  .brand .dot{ width:9px; height:9px; border-radius:50%; background:var(--brand); }
+  .crumbs{ color:var(--text-dim); font-size:13px; }
+  .crumbs b{ color:var(--text); font-weight:600; }
+
+  .live{ display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-dim); }
+  .pulse{ width:7px; height:7px; border-radius:50%; background:var(--up); position:relative; }
+  .pulse::after{ content:""; position:absolute; inset:-5px; border-radius:50%; border:1px solid var(--up);
+    animation: pulse 2s ease-out infinite; }
+  @keyframes pulse{ 0%{ transform:scale(.6); opacity:.9; } 100%{ transform:scale(1.9); opacity:0; } }
+
+  h1{ font-size: 22px; margin: 0 0 6px; }
+  .subtitle{ color:var(--text-dim); font-size:14px; margin:0 0 28px; max-width: 640px; }
+
+  /* ---------- Vista 1: catálogo de estrategias ---------- */
+  .grid-estrategias{ display:grid; grid-template-columns: repeat(3,1fr); gap:16px; }
+  @media (max-width: 860px){ .grid-estrategias{ grid-template-columns: 1fr; } }
+
+  .card-estrategia{
+    background: var(--surface); border:1px solid var(--border); border-radius:10px;
+    padding: 20px; cursor:pointer; transition: border-color .15s ease, transform .15s ease;
+    display:flex; flex-direction:column; gap:14px; min-height: 190px;
+  }
+  .card-estrategia:hover{ border-color: var(--brand); transform: translateY(-2px); }
+  .card-estrategia.activa{ border-color: var(--brand); background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%); }
+
+  .tag-row{ display:flex; align-items:center; justify-content:space-between; }
+  .tag{ font-size:11px; letter-spacing:.3px; text-transform:uppercase; color:var(--text-dim);
+    border:1px solid var(--border); padding:3px 8px; border-radius:20px; }
+  .tag.disponible{ color:var(--up); border-color: rgba(25,195,125,.35); }
+
+  .card-estrategia h3{ margin:0; font-size:17px; }
+  .card-estrategia p{ margin:0; color:var(--text-dim); font-size:13px; line-height:1.5; }
+
+  .mini-stats{ display:flex; gap:18px; margin-top:auto; padding-top:10px; border-top:1px solid var(--border); }
+  .mini-stat b{ display:block; font-size:16px; }
+  .mini-stat span{ display:block; font-size:11px; color:var(--text-dim); margin-top:2px; }
+
+  /* ---------- Vista 2: detalle de estrategia ---------- */
+  .back-link{ display:inline-flex; align-items:center; gap:6px; color:var(--text-dim); font-size:13px;
+    cursor:pointer; margin-bottom:18px; }
+  .back-link:hover{ color:var(--text); }
+
+  .hero-estrategia{
+    background: var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:24px 26px; margin-bottom:22px;
+    display:grid; grid-template-columns: 1.4fr 1fr; gap:24px;
+  }
+  @media (max-width: 860px){ .hero-estrategia{ grid-template-columns:1fr; } }
+
+  .hero-estrategia h2{ margin:0 0 10px; font-size:20px; }
+  .hero-estrategia p{ margin:0 0 14px; color:var(--text-dim); font-size:14px; line-height:1.6; }
+  .reglas{ display:flex; flex-wrap:wrap; gap:8px; }
+  .regla{ font-size:12px; background: var(--surface-2); border:1px solid var(--border); border-radius:8px;
+    padding:6px 10px; color:var(--text); }
+  .regla b{ color: var(--brand); }
+
+  .hero-aside{ border-left:1px solid var(--border); padding-left:22px; }
+  @media (max-width: 860px){ .hero-aside{ border-left:none; border-top:1px solid var(--border); padding-left:0; padding-top:16px; } }
+  .hero-aside .metric{ display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px dashed var(--border); font-size:13px; }
+  .hero-aside .metric:last-child{ border-bottom:none; }
+  .hero-aside .metric span{ color:var(--text-dim); }
+
+  .section-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .section-head h3{ margin:0; font-size:15px; }
+  .section-head .count{ font-size:12px; color:var(--text-dim); }
+
+  table{ width:100%; border-collapse:collapse; background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  thead th{ text-align:left; font-size:11px; letter-spacing:.3px; text-transform:uppercase; color:var(--text-dim);
+    padding:12px 16px; border-bottom:1px solid var(--border); font-weight:600; }
+  tbody td{ padding:14px 16px; border-bottom:1px solid var(--border); font-size:13.5px; }
+  tbody tr:last-child td{ border-bottom:none; }
+  tbody tr:hover{ background: var(--surface-2); }
+
+  .simbolo{ font-weight:600; }
+  .simbolo-xm{ color:var(--text-dim); font-size:11px; margin-left:6px; }
+
+  .pill-dir{ display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:4px 9px; border-radius:20px; font-weight:600; }
+  .pill-dir.alcista{ color:var(--up); background:var(--up-soft); }
+
+  .badge-temp{ font-size:11px; color:var(--text-dim); border:1px solid var(--border); padding:3px 8px; border-radius:6px; }
+
+  .expectativa.pos{ color:var(--up); }
+  .expectativa.neg{ color:var(--down); }
+
+  .estado-pos{ font-size:12px; color:var(--text-dim); }
+  .estado-pos.abierta{ color:var(--brand); }
+
+  .ejemplo-badge{ position:fixed; bottom:18px; right:18px; background:var(--surface); border:1px solid var(--border);
+    color:var(--text-dim); font-size:11px; padding:8px 12px; border-radius:8px; }
+
+  .view{ display:none; }
+  .view.activa{ display:block; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <div class="topbar">
+    <div class="brand"><span class="dot"></span>MexTradeBot — Panel de Alumnos</div>
+    <div class="live"><span class="pulse"></span>En vivo · actualizado hace <span class="mono">38s</span></div>
+  </div>
+
+  <!-- ================= VISTA 1: LISTA DE ESTRATEGIAS ================= -->
+  <section id="vista-lista" class="view activa">
+    <div class="crumbs">Catálogo de estrategias</div>
+    <h1>Elige una estrategia</h1>
+    <p class="subtitle">Cada estrategia es un ángulo distinto sobre el mismo catálogo de activos — solo muestra los que, ahora mismo, cumplen su condición de entrada.</p>
+
+    <div class="grid-estrategias">
+
+      <div class="card-estrategia" onclick="mostrar('vista-lista')">
+        <div class="tag-row"><span class="tag">Estructural</span><span class="tag disponible">8 candidatos</span></div>
+        <div>
+          <h3>Estructural</h3>
+          <p>Entra en cambios de tendencia confirmados por el motor SMC (reversión y continuación), con stop loss y take profit calculados por zona.</p>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-stat"><b class="mono">8</b><span>activos candidatos</span></div>
+          <div class="mini-stat"><b class="mono">5</b><span>temporalidades</span></div>
+        </div>
+      </div>
+
+      <div class="card-estrategia" onclick="mostrar('vista-lista')">
+        <div class="tag-row"><span class="tag">Vela de Medianoche</span><span class="tag disponible">3 candidatos</span></div>
+        <div>
+          <h3>Vela de Medianoche</h3>
+          <p>Aprovecha el patrón de apertura diaria en el oro, con su propia gestión de stop y objetivo.</p>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-stat"><b class="mono">3</b><span>activos candidatos</span></div>
+          <div class="mini-stat"><b class="mono">1</b><span>temporalidad</span></div>
+        </div>
+      </div>
+
+      <div class="card-estrategia activa" onclick="mostrar('vista-detalle')">
+        <div class="tag-row"><span class="tag">Swing Express</span><span class="tag disponible">6 candidatos</span></div>
+        <div>
+          <h3>Swing Express</h3>
+          <p>Se llama "Express" porque solo requiere ver al activo en tendencia alcista para entrar — sin esperar un setup. Lote fijo 0.01, sin stop loss, cierra al cambiar la tendencia.</p>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-stat"><b class="mono">6</b><span>activos candidatos</span></div>
+          <div class="mini-stat"><b class="mono">2</b><span>Semanal / Mensual</span></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ================= VISTA 2: DETALLE SWING EXPRESS ================= -->
+  <section id="vista-detalle" class="view">
+    <div class="back-link" onclick="mostrar('vista-lista')">&larr; Catálogo de estrategias</div>
+    <div class="crumbs">Catálogo <b>&rsaquo; Swing Express</b></div>
+
+    <div class="hero-estrategia">
+      <div>
+        <h2>Swing Express</h2>
+        <p>Se llama "Express" porque solo requiere ver al activo en tendencia alcista en la temporalidad que elijas (Semanal o Mensual) para entrar en operación — no espera un cambio de tendencia como las demás estrategias. Se opera con lote fijo, inversión mínima editable al momento de la entrada, y cierra automáticamente para asegurar ganancia en cuanto la estructura deja de ser alcista.</p>
+        <div class="reglas">
+          <span class="regla">Lote <b>0.01</b> fijo</span>
+          <span class="regla">Sin <b>stop loss</b></span>
+          <span class="regla">Máx. <b>2</b> posiciones por activo</span>
+          <span class="regla">Temporalidad <b>Semanal / Mensual</b></span>
+        </div>
+      </div>
+      <div class="hero-aside">
+        <div class="metric"><span>Inversión mínima</span><b class="mono">$300 USD</b></div>
+        <div class="metric"><span>Activos en catálogo</span><b class="mono">34</b></div>
+        <div class="metric"><span>Candidatos ahora</span><b class="mono" style="color:var(--up)">6</b></div>
+        <div class="metric"><span>Último refresco</span><b class="mono">hace 38s</b></div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h3>Activos candidatos — tendencia alcista ahora mismo</h3>
+      <span class="count">6 de 34 activos</span>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>Activo</th><th>Temporalidad</th><th>Dirección</th><th>Expectativa</th><th>Actualizado</th><th>Tu posición</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="simbolo">XAUUSD</span><span class="simbolo-xm">GOLD</span></td>
+          <td><span class="badge-temp">Semanal</span></td>
+          <td><span class="pill-dir alcista">&#9650; Alcista</span></td>
+          <td class="mono expectativa pos">+0.35 R</td>
+          <td class="mono" style="color:var(--text-dim)">hace 2 min</td>
+          <td><span class="estado-pos abierta">Abierta · 0.01</span></td>
+        </tr>
+        <tr>
+          <td><span class="simbolo">XAUUSD</span><span class="simbolo-xm">GOLD</span></td>
+          <td><span class="badge-temp">Mensual</span></td>
+          <td><span class="pill-dir alcista">&#9650; Alcista</span></td>
+          <td class="mono expectativa pos">+0.35 R</td>
+          <td class="mono" style="color:var(--text-dim)">hace 2 min</td>
+          <td><span class="estado-pos">Sin posición</span></td>
+        </tr>
+        <tr>
+          <td><span class="simbolo">US500</span><span class="simbolo-xm">US500Cash</span></td>
+          <td><span class="badge-temp">Semanal</span></td>
+          <td><span class="pill-dir alcista">&#9650; Alcista</span></td>
+          <td class="mono expectativa pos">+0.18 R</td>
+          <td class="mono" style="color:var(--text-dim)">hace 9 min</td>
+          <td><span class="estado-pos">Sin posición</span></td>
+        </tr>
+        <tr>
+          <td><span class="simbolo">BTCUSD</span><span class="simbolo-xm">BTCUSD</span></td>
+          <td><span class="badge-temp">Mensual</span></td>
+          <td><span class="pill-dir alcista">&#9650; Alcista</span></td>
+          <td class="mono expectativa pos">+0.41 R</td>
+          <td class="mono" style="color:var(--text-dim)">hace 9 min</td>
+          <td><span class="estado-pos">Sin posición</span></td>
+        </tr>
+        <tr>
+          <td><span class="simbolo">NZDUSD</span><span class="simbolo-xm">NZDUSD</span></td>
+          <td><span class="badge-temp">Semanal</span></td>
+          <td><span class="pill-dir alcista">&#9650; Alcista</span></td>
+          <td class="mono expectativa pos">+0.11 R</td>
+          <td class="mono" style="color:var(--text-dim)">hace 14 min</td>
+          <td><span class="estado-pos">Sin posición</span></td>
+        </tr>
+        <tr>
+          <td><span class="simbolo">USDJPY</span><span class="simbolo-xm">USDJPY</span></td>
+          <td><span class="badge-temp">Mensual</span></td>
+          <td><span class="pill-dir alcista">&#9650; Alcista</span></td>
+          <td class="mono expectativa pos">+0.22 R</td>
+          <td class="mono" style="color:var(--text-dim)">hace 14 min</td>
+          <td><span class="estado-pos">Sin posición</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+</div>
+
+<div class="ejemplo-badge">Vista de ejemplo — datos ilustrativos, no la API real</div>
+
+<script>
+function mostrar(id){
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('activa'));
+  document.getElementById(id).classList.add('activa');
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+</script>
+</body>
+</html>

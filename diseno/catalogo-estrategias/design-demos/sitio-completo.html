@@ -1,0 +1,388 @@
+<!doctype html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Panel MexTradeBot — Mockup sitio completo</title>
+<script src='https://cdn.tailwindcss.com'></script>
+<link href='https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800&display=swap' rel='stylesheet'>
+<!--
+  Junior-pass notes (assumptions, para que Ricardo las corrija si algo no cuadra):
+
+  - Este mockup NO inventa un tema nuevo: se leyó plantillas/panel-alumnos.html (el sitio real) y se
+    reusan sus clases y colores tal cual. El shell (sidebar, fondo de página, tipografía Lexend/Tailwind)
+    es CLARO — así es el sitio real, no el tema oscuro que se mostró primero por error (ese se basó en el
+    perfil de marca de CLAUDE.md §10, pero el sitio real ya tiene su propio lenguaje visual y se sigue ESE).
+  - Las tarjetas de activos (.mtb-asset-card y toda su familia .mtb-m-box/.mtb-verdict/etc.) SÍ son oscuras
+    en el sitio real (fondo #0f172a) — es un patrón ya existente para contenido denso de datos dentro de un
+    shell claro. Se reusa exactamente igual, sin inventar nada, para "Catálogo de Activos", "Resumen" y la
+    nueva sección "Catálogo de Estrategias".
+  - Se agrega UN ítem nuevo al sidebar: "Catálogo de Estrategias" (después de "Resumen"), con 2 vistas:
+    lista de las 3 estrategias (Estructural, Vela de Medianoche, Swing Express — las 3 completas, no solo
+    Swing Express) y detalle de una estrategia con su tabla de activos candidatos en vivo.
+  - "En vivo" se unifica en un solo componente reusado en las 4 vistas (Resumen, Catálogo de Activos,
+    Catálogo de Estrategias, Ficha de activo): el punto verde pulsante + "actualizado hace Xs" que el sitio
+    real ya usaba suelto en Resumen ("VPS Conectado"), ahora con el timestamp por tarjeta/renglón también.
+  - Datos (símbolos, winrate, expectativa, candidatos) son ILUSTRATIVOS — badge "vista de ejemplo" visible.
+  - Navegación: igual que el sitio real, con JS mínimo mostrando/ocultando secciones por data-page.
+-->
+<style>
+  body{font-family:'Lexend',sans-serif;background:#f8fafc}
+  :root{--viable:#16a34a;--viable-bg:#dcfce7;--no-viable:#64748b;--no-viable-bg:#f1f5f9;--perdida:#dc2626;--perdida-bg:#fee2e2;--advertencia:#d97706;--advertencia-bg:#fef3c7}
+  .mtb-btn{transition:transform 160ms ease-out}
+  .mtb-btn:active{transform:scale(0.97)}
+  .mtb-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:9999px;font-size:12px;font-weight:600}
+  .mtb-side-btn{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-weight:600;font-size:13.5px;color:#475569;cursor:pointer;background:transparent;border:none;width:100%;text-align:left;text-decoration:none}
+  .mtb-side-btn:hover{background:#f1f5f9}
+  .mtb-side-btn[aria-current='true']{background:#e0f2fe;color:#0369a1}
+  .mtb-side-pill{font-size:10px;font-weight:700;color:#0f766e;background:#ccfbf1;border-radius:6px;padding:2px 6px;margin-left:auto}
+  .mtb-nav-btn{padding:10px 14px;border-radius:10px;font-weight:600;font-size:14px;color:#475569;cursor:pointer;background:transparent;border:none}
+  .mtb-nav-btn[aria-current='true']{background:#0f172a;color:#fff}
+
+  /* ---- familia de tarjeta de activo, copiada tal cual del sitio real ---- */
+  .mtb-cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-bottom:20px}
+  .mtb-asset-card{background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 12px rgba(0,0,0,0.25);transition:transform 160ms,border-color 160ms;cursor:pointer}
+  .mtb-asset-card:hover{border-color:#38bdf8;transform:translateY(-2px)}
+  .mtb-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .mtb-symbol-block{display:flex;align-items:center;gap:10px;min-width:0}
+  .mtb-rank-badge{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:8px;font-size:12px;font-weight:800;padding:0 6px;flex:none}
+  .mtb-rank-badge.gold{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff}
+  .mtb-rank-badge.silver{background:linear-gradient(135deg,#94a3b8,#64748b);color:#fff}
+  .mtb-rank-badge.bronze{background:linear-gradient(135deg,#d97706,#b45309);color:#fff}
+  .mtb-rank-badge.plain{background:#334155;color:#94a3b8}
+  .mtb-symbol-title{font-size:16px;font-weight:800;color:#f8fafc;line-height:1.2}
+  .mtb-symbol-sub{font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mtb-card-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .mtb-m-box{background:rgba(30,41,59,0.7);border:1px solid #334155;border-radius:10px;padding:8px;text-align:center}
+  .mtb-m-lbl{font-size:10px;color:#94a3b8;font-weight:600;margin-bottom:2px}
+  .mtb-m-val{font-size:15px;font-weight:800;color:#e2e8f0;font-family:monospace}
+  .mtb-wr-high{color:#4ade80}
+  .mtb-exp-high{color:#38bdf8}
+  .mtb-card-desc{font-size:12px;color:#94a3b8;line-height:1.45;background:#090d16;padding:10px 12px;border-radius:10px;border-left:3px solid #38bdf8;flex:1}
+  .mtb-card-foot{display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid #1e293b}
+  .mtb-verdict{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;display:inline-flex;align-items:center;gap:4px}
+  .mtb-verdict.v-rec{background:rgba(34,197,94,0.15);color:#4ade80;border:1px solid rgba(34,197,94,0.3)}
+  .mtb-verdict.v-norec{background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.3)}
+  .mtb-verdict.v-insuf{background:rgba(245,158,11,0.15);color:#fbbf24;border:1px solid rgba(245,158,11,0.3)}
+
+  /* ---- nuevo: punto "en vivo" unificado (el sitio real ya usaba la idea suelta en Resumen) ---- */
+  .mtb-dot{display:inline-block;width:7px;height:7px;border-radius:999px;position:relative;margin-right:5px}
+  .mtb-dot-ok{background:#22c55e}
+  .mtb-dot-ok::after{content:"";position:absolute;inset:-4px;border-radius:999px;border:1px solid #22c55e;animation:mtbPulse 2s ease-out infinite}
+  @keyframes mtbPulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2);opacity:0}}
+  .mtb-live-chip{display:inline-flex;align-items:center;font-size:11px;color:#94a3b8;font-family:monospace}
+  .mtb-live-chip.on-light{color:#64748b}
+
+  /* ---- nuevo: tarjeta de estrategia (chrome claro, consistente con el shell) ---- */
+  .mtb-strategy-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px;cursor:pointer;transition:border-color 160ms,transform 160ms}
+  .mtb-strategy-card:hover{border-color:#0f172a;transform:translateY(-2px)}
+  .mtb-strategy-card.activa{border-color:#0369a1;box-shadow:0 0 0 1px #0369a1 inset}
+  .mtb-strategy-tag{font-size:10.5px;letter-spacing:.3px;text-transform:uppercase;color:#64748b;border:1px solid #e2e8f0;padding:3px 8px;border-radius:20px}
+
+  .view{display:none}
+  .view.activa{display:block}
+  .ejemplo-badge{position:fixed;bottom:16px;right:16px;background:#0f172a;color:#cbd5e1;font-size:11px;padding:7px 11px;border-radius:8px;z-index:50}
+</style>
+</head>
+<body class='min-h-screen'>
+
+<div id='app' class='w-full' style='max-width:1180px;margin:24px auto'>
+  <div class='bg-white rounded-2xl shadow-xl overflow-hidden flex' style='min-height:640px'>
+
+    <!-- ===================== SIDEBAR (copiado del sitio real + 1 ítem nuevo) ===================== -->
+    <aside class='w-56 shrink-0 border-r border-slate-200 flex flex-col p-3'>
+      <div class='mb-3 px-1'>
+        <div class='font-extrabold text-slate-800 text-sm'>MexTradeBot</div>
+        <div class='text-xs text-slate-400'>Panel de Alumnos</div>
+      </div>
+      <nav class='flex flex-col gap-1 flex-1'>
+        <button type='button' class='mtb-side-btn mtb-btn' data-page='resumen' aria-current='true'>Resumen</button>
+        <button type='button' class='mtb-side-btn mtb-btn' data-page='catalogoEstrategias'>Catálogo de Estrategias<span class='mtb-side-pill'>Nuevo</span></button>
+        <button type='button' class='mtb-side-btn mtb-btn' data-page='catalogoTop'>Catálogo de Activos</button>
+      </nav>
+      <p class='text-[10px] text-slate-400 px-2 pt-2 border-t border-slate-100'>Mockup: solo se maquetaron estas 3 secciones. El resto del sidebar real (Bots en Producción, Mis robots, Conexión XM, etc.) no se tocó ni se repite aquí.</p>
+    </aside>
+
+    <div class='flex-1 min-w-0 flex flex-col'>
+      <div class='flex items-center justify-between px-6 py-4 border-b border-slate-200'>
+        <div>
+          <h1 id='pageTitulo' class='text-xl font-extrabold text-slate-800'>Resumen</h1>
+          <p class='text-slate-500 text-sm'>Hola, Ricardo</p>
+        </div>
+        <span class='mtb-live-chip on-light'><span class='mtb-dot mtb-dot-ok'></span>VPS Conectado · refrescó hace 38s</span>
+      </div>
+
+      <div class='p-6 flex-1 overflow-auto'>
+
+        <!-- ===================== RESUMEN ===================== -->
+        <div id='page-resumen' class='view activa'>
+          <div class='flex flex-wrap items-center justify-between gap-3 mb-6 bg-slate-100 p-2 rounded-2xl border border-slate-200'>
+            <div class='flex flex-wrap gap-2'>
+              <button type='button' class='mtb-btn text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-800 text-white shadow-sm'>Vista general</button>
+              <button type='button' class='mtb-btn text-xs font-bold px-3.5 py-2 rounded-xl text-slate-600 hover:bg-slate-200/60'>Tarjetas por activo</button>
+              <button type='button' class='mtb-btn text-xs font-bold px-3.5 py-2 rounded-xl text-slate-600 hover:bg-slate-200/60'>Operación en vivo</button>
+            </div>
+          </div>
+
+          <h3 class='font-extrabold text-slate-800 text-base mb-1'>Mejores activos ahora mismo</h3>
+          <p class='text-sm text-slate-500 mb-4'>Las 3 estrategias disponibles aportan a este ranking — cada tarjeta trae su estrategia y la hora de su último refresco.</p>
+
+          <div class='mtb-cards-grid'>
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'>
+                  <span class='mtb-rank-badge gold'>#1</span>
+                  <div class='min-w-0'>
+                    <div class='mtb-symbol-title'>XAUUSD</div>
+                    <div class='mtb-symbol-sub'>Oro · Swing Express · Semanal</div>
+                  </div>
+                </div>
+                <span class='mtb-badge' style='background:var(--viable-bg);color:var(--viable)'>Riesgo bajo</span>
+              </div>
+              <div class='mtb-card-metrics'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Tendencia</div><div class='mtb-m-val mtb-wr-high'>Alcista</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.35R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Lote</div><div class='mtb-m-val'>0.01</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Candidatos</div><div class='mtb-m-val text-xs pt-1.5'>6 activos</div></div>
+              </div>
+              <div class='mtb-card-desc'>Swing Express: solo requiere tendencia alcista en Semanal para entrar. Lote fijo 0.01, sin stop loss, cierra al cambiar la estructura.</div>
+              <div class='mtb-card-foot'>
+                <span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 2 min</span>
+                <span class='mtb-verdict v-rec'>Expectativa positiva</span>
+              </div>
+            </div>
+
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'>
+                  <span class='mtb-rank-badge silver'>#2</span>
+                  <div class='min-w-0'>
+                    <div class='mtb-symbol-title'>EURUSD</div>
+                    <div class='mtb-symbol-sub'>Euro / Dólar · Estructural · Scalping 15m</div>
+                  </div>
+                </div>
+                <span class='mtb-badge' style='background:var(--advertencia-bg);color:var(--advertencia)'>Riesgo medio</span>
+              </div>
+              <div class='mtb-card-metrics'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Winrate</div><div class='mtb-m-val mtb-wr-high'>58%</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.42R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>R Total</div><div class='mtb-m-val'>11.6R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Muestra</div><div class='mtb-m-val text-xs pt-1.5'>50 setups</div></div>
+              </div>
+              <div class='mtb-card-desc'>Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días.</div>
+              <div class='mtb-card-foot'>
+                <span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 9 min</span>
+                <span class='mtb-verdict v-rec'>Expectativa positiva</span>
+              </div>
+            </div>
+
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'>
+                  <span class='mtb-rank-badge bronze'>#3</span>
+                  <div class='min-w-0'>
+                    <div class='mtb-symbol-title'>XAUUSD</div>
+                    <div class='mtb-symbol-sub'>Oro · Vela de Medianoche · Diario</div>
+                  </div>
+                </div>
+                <span class='mtb-badge' style='background:var(--advertencia-bg);color:var(--advertencia)'>Riesgo medio</span>
+              </div>
+              <div class='mtb-card-metrics'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Winrate</div><div class='mtb-m-val mtb-wr-high'>51%</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.21R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>R Total</div><div class='mtb-m-val'>4.8R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Muestra</div><div class='mtb-m-val text-xs pt-1.5'>23 setups</div></div>
+              </div>
+              <div class='mtb-card-desc'>Patrón de apertura diaria en el oro: entra en la primera vela tras medianoche con su propia gestión de stop y objetivo.</div>
+              <div class='mtb-card-foot'>
+                <span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 14 min</span>
+                <span class='mtb-verdict v-insuf'>Pocas señales históricas</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== CATÁLOGO DE ESTRATEGIAS — lista ===================== -->
+        <div id='page-catalogoEstrategias' class='view'>
+          <p class='text-sm text-slate-500 mb-5 max-w-xl'>Cada estrategia es un ángulo distinto sobre el mismo catálogo de 34 activos — solo muestra los que, ahora mismo, cumplen su condición de entrada. La lista se actualiza con cada refresco, igual que Resumen y Catálogo de Activos.</p>
+
+          <div class='grid sm:grid-cols-3 gap-4'>
+            <div class='mtb-strategy-card' onclick="mostrar('resumen')">
+              <div class='flex items-center justify-between'><span class='mtb-strategy-tag'>Estructural</span><span class='mtb-badge' style='background:var(--viable-bg);color:var(--viable)'>8 candidatos</span></div>
+              <div>
+                <h3 class='font-extrabold text-slate-800'>Estructural</h3>
+                <p class='text-sm text-slate-500 mt-1'>Entra en cambios de tendencia confirmados por el motor SMC (reversión y continuación), con stop loss y take profit calculados por zona de Order Block / FVG.</p>
+              </div>
+              <div class='flex gap-5 pt-3 border-t border-slate-100'>
+                <div><div class='font-mono font-bold text-slate-800'>8</div><div class='text-xs text-slate-400'>activos candidatos</div></div>
+                <div><div class='font-mono font-bold text-slate-800'>5</div><div class='text-xs text-slate-400'>temporalidades</div></div>
+              </div>
+            </div>
+
+            <div class='mtb-strategy-card' onclick="mostrar('resumen')">
+              <div class='flex items-center justify-between'><span class='mtb-strategy-tag'>Vela de Medianoche</span><span class='mtb-badge' style='background:var(--viable-bg);color:var(--viable)'>3 candidatos</span></div>
+              <div>
+                <h3 class='font-extrabold text-slate-800'>Vela de Medianoche</h3>
+                <p class='text-sm text-slate-500 mt-1'>Aprovecha el patrón de apertura diaria en el oro, con su propia gestión de stop y objetivo — exclusiva de XAUUSD en Diario.</p>
+              </div>
+              <div class='flex gap-5 pt-3 border-t border-slate-100'>
+                <div><div class='font-mono font-bold text-slate-800'>3</div><div class='text-xs text-slate-400'>activos candidatos</div></div>
+                <div><div class='font-mono font-bold text-slate-800'>1</div><div class='text-xs text-slate-400'>temporalidad</div></div>
+              </div>
+            </div>
+
+            <div class='mtb-strategy-card activa' onclick="mostrar('catalogoSwing')">
+              <div class='flex items-center justify-between'><span class='mtb-strategy-tag'>Swing Express</span><span class='mtb-badge' style='background:var(--viable-bg);color:var(--viable)'>6 candidatos</span></div>
+              <div>
+                <h3 class='font-extrabold text-slate-800'>Swing Express</h3>
+                <p class='text-sm text-slate-500 mt-1'>Se llama "Express" porque solo requiere ver al activo en tendencia alcista para entrar — sin esperar un setup. Lote fijo 0.01, sin stop loss, cierra al cambiar la tendencia.</p>
+              </div>
+              <div class='flex gap-5 pt-3 border-t border-slate-100'>
+                <div><div class='font-mono font-bold text-slate-800'>6</div><div class='text-xs text-slate-400'>activos candidatos</div></div>
+                <div><div class='font-mono font-bold text-slate-800'>2</div><div class='text-xs text-slate-400'>Semanal / Mensual</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== CATÁLOGO DE ESTRATEGIAS — detalle Swing Express ===================== -->
+        <div id='page-catalogoSwing' class='view'>
+          <button type='button' class='mtb-btn text-sm text-slate-500 underline mb-4' onclick="mostrar('catalogoEstrategias')">&larr; Catálogo de estrategias</button>
+
+          <div class='bg-white border border-slate-200 rounded-2xl p-6 mb-6 grid sm:grid-cols-[1.4fr_1fr] gap-6'>
+            <div>
+              <h2 class='text-lg font-extrabold text-slate-800 mb-2'>Swing Express</h2>
+              <p class='text-sm text-slate-500 mb-3'>Se llama "Express" porque solo requiere ver al activo en tendencia alcista en la temporalidad que elijas (Semanal o Mensual) para entrar en operación — no espera un cambio de tendencia como las demás estrategias. Cierra automáticamente para asegurar ganancia en cuanto la estructura deja de ser alcista.</p>
+              <div class='flex flex-wrap gap-2'>
+                <span class='mtb-badge bg-slate-100 text-slate-700'>Lote <b>0.01</b> fijo</span>
+                <span class='mtb-badge bg-slate-100 text-slate-700'>Sin <b>stop loss</b></span>
+                <span class='mtb-badge bg-slate-100 text-slate-700'>Máx. <b>2</b> posiciones por activo</span>
+              </div>
+            </div>
+            <div class='border-t sm:border-t-0 sm:border-l border-slate-200 pt-4 sm:pt-0 sm:pl-6'>
+              <div class='flex justify-between py-2 border-b border-dashed border-slate-200 text-sm'><span class='text-slate-500'>Inversión mínima</span><b class='font-mono'>$300 USD</b></div>
+              <div class='flex justify-between py-2 border-b border-dashed border-slate-200 text-sm'><span class='text-slate-500'>Candidatos ahora</span><b class='font-mono text-green-600'>6</b></div>
+              <div class='flex justify-between py-2 text-sm'><span class='text-slate-500'>Último refresco</span><span class='mtb-live-chip on-light'><span class='mtb-dot mtb-dot-ok'></span>hace 38s</span></div>
+            </div>
+          </div>
+
+          <h3 class='font-extrabold text-slate-800 text-base mb-3'>Activos candidatos — tendencia alcista ahora mismo</h3>
+
+          <div class='mtb-cards-grid'>
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'><div class='min-w-0'><div class='mtb-symbol-title'>XAUUSD</div><div class='mtb-symbol-sub'>GOLD en XM · Semanal</div></div></div>
+                <span class='mtb-verdict v-rec'>▲ Alcista</span>
+              </div>
+              <div class='mtb-card-metrics' style='grid-template-columns:repeat(2,1fr)'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.35R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Tu posición</div><div class='mtb-m-val text-xs pt-1.5' style='color:#38bdf8'>Abierta · 0.01</div></div>
+              </div>
+              <div class='mtb-card-foot' style='border-top:none;padding-top:0'><span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 2 min</span></div>
+            </div>
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'><div class='min-w-0'><div class='mtb-symbol-title'>XAUUSD</div><div class='mtb-symbol-sub'>GOLD en XM · Mensual</div></div></div>
+                <span class='mtb-verdict v-rec'>▲ Alcista</span>
+              </div>
+              <div class='mtb-card-metrics' style='grid-template-columns:repeat(2,1fr)'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.35R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Tu posición</div><div class='mtb-m-val text-xs pt-1.5 text-slate-400'>Sin posición</div></div>
+              </div>
+              <div class='mtb-card-foot' style='border-top:none;padding-top:0'><span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 2 min</span></div>
+            </div>
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'><div class='min-w-0'><div class='mtb-symbol-title'>US500</div><div class='mtb-symbol-sub'>US500Cash en XM · Semanal</div></div></div>
+                <span class='mtb-verdict v-rec'>▲ Alcista</span>
+              </div>
+              <div class='mtb-card-metrics' style='grid-template-columns:repeat(2,1fr)'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.18R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Tu posición</div><div class='mtb-m-val text-xs pt-1.5 text-slate-400'>Sin posición</div></div>
+              </div>
+              <div class='mtb-card-foot' style='border-top:none;padding-top:0'><span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 9 min</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== CATÁLOGO DE ACTIVOS ===================== -->
+        <div id='page-catalogoTop' class='view'>
+          <div class='flex items-center justify-between mb-4'>
+            <h3 class='font-extrabold text-slate-800 text-base'>Catálogo de Activos</h3>
+            <span class='mtb-live-chip on-light'><span class='mtb-dot mtb-dot-ok'></span>34 activos · actualizado hace 38s</span>
+          </div>
+          <div class='mtb-cards-grid'>
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'><span class='mtb-rank-badge gold'>#1</span><div class='min-w-0'><div class='mtb-symbol-title'>XAUUSD</div><div class='mtb-symbol-sub'>Oro · Intraday 1H</div></div></div>
+                <span class='mtb-badge' style='background:var(--viable-bg);color:var(--viable)'>Riesgo bajo</span>
+              </div>
+              <div class='mtb-card-metrics'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Winrate</div><div class='mtb-m-val mtb-wr-high'>60%</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.35R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>R Total</div><div class='mtb-m-val'>11.7R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Muestra</div><div class='mtb-m-val text-xs pt-1.5'>50 setups</div></div>
+              </div>
+              <div class='mtb-card-desc'>Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días.</div>
+              <div class='mtb-card-foot'><span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 4 min</span><span class='mtb-verdict v-rec'>Expectativa positiva</span></div>
+            </div>
+            <div class='mtb-asset-card' onclick="mostrar('ficha')">
+              <div class='mtb-card-top'>
+                <div class='mtb-symbol-block'><span class='mtb-rank-badge silver'>#2</span><div class='min-w-0'><div class='mtb-symbol-title'>USDJPY</div><div class='mtb-symbol-sub'>Dólar / Yen · Intraday 1H</div></div></div>
+                <span class='mtb-badge' style='background:var(--advertencia-bg);color:var(--advertencia)'>Riesgo medio</span>
+              </div>
+              <div class='mtb-card-metrics'>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Winrate</div><div class='mtb-m-val mtb-wr-high'>54%</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high'>+0.22R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>R Total</div><div class='mtb-m-val'>6.1R</div></div>
+                <div class='mtb-m-box'><div class='mtb-m-lbl'>Muestra</div><div class='mtb-m-val text-xs pt-1.5'>34 setups</div></div>
+              </div>
+              <div class='mtb-card-desc'>Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días.</div>
+              <div class='mtb-card-foot'><span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>hace 4 min</span><span class='mtb-verdict v-rec'>Expectativa positiva</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== FICHA DE ACTIVO (XAUUSD) ===================== -->
+        <div id='page-ficha' class='view'>
+          <button type='button' class='mtb-btn text-sm text-slate-500 underline mb-4' onclick="mostrar('catalogoTop')">&larr; Catálogo de Activos</button>
+          <div class='bg-[#0f172a] rounded-2xl p-6 text-slate-200' style='border:1px solid #1e293b'>
+            <div class='flex items-center justify-between mb-1'>
+              <div>
+                <div class='text-2xl font-extrabold text-white'>XAUUSD <span class='text-sm font-normal text-slate-400'>(GOLD en XM)</span></div>
+                <div class='text-sm text-slate-400'>Oro · Intraday 1H</div>
+              </div>
+              <span class='mtb-live-chip'><span class='mtb-dot mtb-dot-ok'></span>actualizado hace 4 min</span>
+            </div>
+            <div class='grid grid-cols-4 gap-3 my-5'>
+              <div class='mtb-m-box'><div class='mtb-m-lbl'>Winrate</div><div class='mtb-m-val mtb-wr-high text-lg'>60%</div></div>
+              <div class='mtb-m-box'><div class='mtb-m-lbl'>Expectativa</div><div class='mtb-m-val mtb-exp-high text-lg'>+0.35R</div></div>
+              <div class='mtb-m-box'><div class='mtb-m-lbl'>R Total</div><div class='mtb-m-val text-lg'>11.7R</div></div>
+              <div class='mtb-m-box'><div class='mtb-m-lbl'>Muestra</div><div class='mtb-m-val text-lg'>50</div></div>
+            </div>
+            <div class='mtb-card-desc text-sm mb-4'>Análisis estructural Smart Money Concepts (BOS/CHOCH) con confluencia de Order Block y FVG en histórico de 365 días. Backtest largo 2018-11-08 → hoy.</div>
+            <div class='text-xs text-slate-500 font-mono'>Este histórico se recalcula en cada refresco — el badge "hace 4 min" de arriba es lo que cambia en vivo, el resto del backtest es el mismo hasta el próximo ciclo.</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class='ejemplo-badge'>Vista de ejemplo — datos ilustrativos, no la API real</div>
+
+<script>
+var TITULOS = {resumen:'Resumen', catalogoEstrategias:'Catálogo de Estrategias', catalogoSwing:'Swing Express', catalogoTop:'Catálogo de Activos', ficha:'XAUUSD'};
+function mostrar(id){
+  var destino = document.getElementById('page-'+id);
+  if (!destino){ alert('"' + (TITULOS[id] || id) + '" no está maquetada en este mockup — solo Resumen, Catálogo de Estrategias y Catálogo de Activos.'); return; }
+  document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('activa'); });
+  destino.classList.add('activa');
+  document.getElementById('pageTitulo').textContent = TITULOS[id] || id;
+  document.querySelectorAll('.mtb-side-btn').forEach(function(b){ b.removeAttribute('aria-current'); });
+  var side = document.querySelector('.mtb-side-btn[data-page="'+(id==='catalogoSwing'?'catalogoEstrategias':id)+'"]');
+  if (side) side.setAttribute('aria-current','true');
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+document.querySelectorAll('.mtb-side-btn[data-page]').forEach(function(b){
+  b.addEventListener('click', function(){ mostrar(b.dataset.page); });
+});
+</script>
+</body></html>

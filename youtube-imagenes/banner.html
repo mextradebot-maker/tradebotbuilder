@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Banner YouTube MexTradeBot</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+#b{position:relative;width:2560px;height:1440px;overflow:hidden;color:#fff;
+  background:radial-gradient(1500px 900px at 50% 55%,rgba(34,211,207,.20),transparent 65%),linear-gradient(180deg,#040b16,#07213a 55%,#040b16)}
+.art{position:absolute;inset:0}.art svg{width:2560px;height:1440px;display:block;overflow:visible}
+/* zona segura de YouTube: 1546x423 centrada */
+.safe{position:absolute;left:507px;top:508px;width:1546px;height:423px;display:flex;align-items:center;gap:56px}
+.logo{flex:none;width:400px;height:300px;background:#fff;border-radius:56px;display:flex;align-items:center;justify-content:center;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.logo img{width:330px;display:block}
+.tx h1{font-weight:900;font-size:98px;line-height:1.0;letter-spacing:-3px;text-shadow:0 6px 0 rgba(0,0,0,.30)}
+.tx h1 em{font-style:normal;color:#a3e635}
+.chip{display:inline-block;margin-top:26px;padding:12px 34px;border-radius:999px;background:#22d3cf;color:#04222b;font-weight:800;font-size:40px;letter-spacing:.1em;text-transform:uppercase}
+.url{margin-top:16px;font-size:34px;font-weight:600;color:#9fb6d1;letter-spacing:.04em}
+.guide{display:none;position:absolute;left:507px;top:508px;width:1546px;height:423px;border:4px dashed #ff3b6b}
+body.g .guide{display:block}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="D"></defs></svg>
+<div id="b"><div class="art" id="art"></div>
+ <div class="safe"><div class="logo"><img src="../public/img/logo-mextradebot.png" alt=""></div>
+  <div class="tx"><h1>ROBOTS PARA<br><em>METATRADER 5</em></h1>
+  <span class="chip">Pruébalos primero en DEMO</span><div class="url">mextradebot.com.mx</div></div></div>
+ <div class="guide"></div></div>
+<script src="common.js"></script>
+<script>
+document.getElementById('D').innerHTML = DEFS.replace(/^<defs>|<\/defs>$/g,'');
+if(location.hash==='#guia')document.body.classList.add('g');
+// campo de velas a pantalla completa, varias capas
+function velas(seed,y0,h,n,op,sw){
+  const r=rng(seed),w=2560/n;let v=h*.5,c='',pts=[];
+  for(let i=0;i<n;i++){
+    v=Math.max(h*.12,Math.min(h*.88,v+(r()-.5)*h*.16));
+    const cx=i*w+w/2,ch=10+r()*h*.07,up=r()>.42,col=up?'#22d3cf':'#5b7aa3';
+    c+=`<line x1="${cx}" y1="${y0+v-ch-18}" x2="${cx}" y2="${y0+v+ch+18}" stroke="${col}" stroke-width="${sw}"/><rect x="${cx-sw*2.4}" y="${y0+v-ch/2}" width="${sw*4.8}" height="${ch}" rx="3" fill="${col}"/>`;
+    pts.push(`${cx},${y0+v}`);
+  }
+  return `<g opacity="${op}">${c}<polyline points="${pts.join(' ')}" fill="none" stroke="#a3e635" stroke-width="${sw*2.4}" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/></g>`;
+}
+function grid(){let o='<g stroke="#22d3cf" stroke-opacity=".10" stroke-width="2">';
+  for(let y=120;y<1440;y+=160)o+=`<line x1="0" y1="${y}" x2="2560" y2="${y}"/>`;
+  for(let x=0;x<2560;x+=200)o+=`<line x1="${x}" y1="0" x2="${x}" y2="1440"/>`;return o+'</g>';}
+const sv=(i)=>`<svg viewBox="0 0 2560 1440" xmlns="http://www.w3.org/2000/svg">${i}</svg>`;
+const sparkles=stars(7,50,40,40,2520,1400,'#9fe8ff');
+document.getElementById('art').innerHTML=sv(
+  grid()+velas(31,120,520,64,.20,3)+velas(5,520,620,48,.34,4)+velas(9,820,520,34,.55,6)+
+  `<rect x="0" y="0" width="2560" height="1440" fill="url(#vig)"/>`.replace('url(#vig)','none')+
+  sparkles+
+  bot({cx:2345,bottom:1400,s:2.2,eye:'happy',aL:40,aR:25})+
+  bot({cx:230,bottom:1400,s:1.7,eye:'wink',aL:25,aR:140,rot:-4})
+);
+</script>
+</body>
+</html>

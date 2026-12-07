@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Portadas Shorts MexTradeBot</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--lime:#a3e635;--teal:#22d3cf}
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+.sh{position:relative;width:1080px;height:1920px;overflow:hidden;margin:0 0 20px;color:#fff;--em:var(--lime)}
+.art{position:absolute;inset:0}.art svg{width:1080px;height:1920px;display:block;overflow:visible}
+.tx{position:absolute;left:60px;width:960px}
+h1{font-weight:900;line-height:.98;letter-spacing:-3px;text-shadow:0 6px 0 rgba(0,0,0,.30)}
+h1 em{font-style:normal;color:var(--em)}
+.chip{display:inline-block;padding:12px 32px;border-radius:999px;font-weight:800;font-size:38px;letter-spacing:.12em;text-transform:uppercase}
+.sub{font-weight:600;line-height:1.2;font-size:50px}
+.big{font-weight:900;letter-spacing:-6px;line-height:.9;color:var(--em)}
+.brand{position:absolute;left:40px;bottom:36px;width:170px;height:86px;background:#fff;border-radius:20px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.brand img{width:134px;display:block}
+.row{display:flex;gap:22px;align-items:center;margin-top:26px}
+.step{display:flex;align-items:center;gap:26px;margin-top:20px;font-size:46px;font-weight:700}
+.step b{flex:none;width:80px;height:80px;border-radius:50%;background:var(--em);color:#04222b;display:flex;align-items:center;justify-content:center;font-size:46px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="D"></defs></svg>
+<div id="root"></div>
+<script src="common.js"></script>
+<script>
+document.getElementById('D').innerHTML = DEFS.replace(/^<defs>|<\/defs>$/g,'');
+const W=1080,H=1920;
+const svg=(i)=>`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${i}</svg>`;
+const B=(o)=>bot(Object.assign({cx:540,bottom:1860,s:1.95},o));
+const glow=(x,y,r,c,o=.3)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${o}" filter="url(#blur14)"/>`;
+const rings=(x,y,c)=>`<circle cx="${x}" cy="${y}" r="470" fill="${c}" fill-opacity=".10"/><circle cx="${x}" cy="${y}" r="330" fill="${c}" fill-opacity=".12"/>`;
+
+const CARDS=[
+{id:'s01-programar',
+ bg:'radial-gradient(900px 800px at 50% 80%,rgba(34,211,207,.30),transparent 62%),linear-gradient(180deg,#050e19,#09203a 70%,#050e19)',
+ art:svg(rings(540,1500,'#22d3cf')+B({eye:'happy',aL:40,aR:20})),
+ html:`<div class="tx" style="top:120px"><span class="chip" style="background:#22d3cf;color:#04222b">Pregunta frecuente</span></div>
+ <div class="tx" style="top:250px"><h1 style="font-size:136px">¿NECESITO</h1><h1 style="font-size:128px"><em>PROGRAMAR?</em></h1></div>
+ <div class="tx" style="top:620px"><div class="sub" style="color:#cfe6f3">Descargas el robot y lo conectas a MetaTrader 5</div>
+ <div class="row"><span class="chip" style="background:#a3e635;color:#0a2a00">DEMO primero</span></div></div>`},
+{id:'s02-garantiza',
+ bg:'radial-gradient(800px 700px at 50% 82%,rgba(251,191,36,.22),transparent 62%),linear-gradient(180deg,#0a0a12,#1c1505 72%,#0a0a12)',
+ art:svg(B({eye:'normal',aL:25,aR:25})),
+ html:`<div class="tx" style="top:110px;--em:#fbbf24"><h1 style="font-size:132px">¿GARANTIZA</h1><h1 style="font-size:132px"><em>GANANCIAS?</em></h1></div>
+ <div class="tx" style="top:420px"><div class="big" style="font-size:380px;--em:#a3e635">NO.</div></div>
+ <div class="tx" style="top:800px"><div class="sub" style="color:#fde68a">Nadie puede. Un robot opera con reglas, pero también puede perder.</div></div>`},
+{id:'s03-bienvenida-afiliado',
+ bg:'radial-gradient(900px 800px at 50% 76%,rgba(124,92,255,.32),transparent 62%),linear-gradient(180deg,#070a24,#101f58 70%,#070a24)',
+ art:svg(stars(3,40,30,30,1050,1100)+B({eye:'happy',aL:15,aR:140})),
+ html:`<div class="tx" style="top:120px"><span class="chip" style="background:#c4b5fd;color:#1e1b4b">Programa de afiliados</span></div>
+ <div class="tx" style="top:250px;--em:#7dd3fc"><h1 style="font-size:122px">BIENVENIDO</h1><h1 style="font-size:150px"><em>AFILIADO</em></h1></div>
+ <div class="tx" style="top:640px"><div class="sub" style="color:#c7d2fe">Tus 3 primeros pasos y las 3 reglas clave</div></div>`},
+{id:'s04-afiliados',
+ bg:'radial-gradient(900px 800px at 50% 80%,rgba(34,211,207,.26),transparent 62%),linear-gradient(180deg,#050c24,#0e2a5c 70%,#050c24)',
+ art:svg(B({eye:'wink',aL:15,aR:40,s:1.8})),
+ html:`<div class="tx" style="top:110px"><h1 style="font-size:96px">PROGRAMA DE</h1><h1 style="font-size:150px"><em>AFILIADOS</em></h1></div>
+ <div class="tx" style="top:420px;display:flex;gap:30px">
+  <div style="flex:1;border:4px solid #a3e635;border-radius:34px;padding:22px 24px;background:rgba(163,230,53,.10)"><div class="big" style="font-size:150px">40 %</div><div style="font-size:34px;font-weight:700;color:#e2f3c0;margin-top:8px">de la primera compra</div></div>
+  <div style="flex:1;border:4px solid #22d3cf;border-radius:34px;padding:22px 24px;background:rgba(34,211,207,.10)"><div class="big" style="font-size:150px;--em:#22d3cf">25 %</div><div style="font-size:34px;font-weight:700;color:#c9f4f2;margin-top:8px">de cada renovación</div></div></div>
+ <div class="tx" style="top:760px"><div class="sub" style="font-size:42px;color:#cfe0f5">Cada solicitud se aprueba a mano. Sin promesas de ganancias.</div></div>`},
+{id:'s05-demo',
+ bg:'radial-gradient(900px 800px at 50% 82%,rgba(34,211,207,.30),transparent 62%),linear-gradient(160deg,#04222b,#0a3a4a 58%,#04151f)',
+ art:svg(B({eye:'happy',aL:40,aR:15,s:1.85})),
+ html:`<div class="tx" style="top:110px"><h1 style="font-size:150px">PRUÉBALO</h1><h1 style="font-size:150px"><em>EN DEMO</em></h1></div>
+ <div class="tx" style="top:450px"><div class="step"><b>1</b>Crea tu cuenta</div><div class="step"><b>2</b>Abre una cuenta DEMO en XM</div><div class="step"><b>3</b>Prueba un robot con dinero virtual</div></div>`},
+{id:'s06-ricardo',
+ bg:'radial-gradient(800px 700px at 50% 80%,rgba(34,211,207,.22),transparent 62%),linear-gradient(135deg,#f7fbff,#cfe6fa)',
+ art:svg(rings(540,1500,'#22d3cf')+B({eye:'happy',aL:15,aR:140})),
+ html:`<div class="tx" style="top:130px;color:#0b2a45"><h1 style="font-size:104px;text-shadow:none;color:#0b2a45">HOLA, SOY</h1><h1 style="font-size:176px;text-shadow:none;color:#0b7f7c">RICARDO</h1></div>
+ <div class="tx" style="top:560px"><span class="chip" style="background:#0b2a45;color:#a3e635;font-size:42px">Creador de MexTradeBot</span></div>
+ <div class="tx" style="top:700px"><div class="sub" style="color:#456480">Robots de trading para MetaTrader 5, primero en DEMO</div></div>`},
+{id:'s07-no-me-gusta',
+ bg:'radial-gradient(900px 800px at 50% 80%,rgba(163,230,53,.22),transparent 62%),linear-gradient(180deg,#04222b,#08384a 70%,#04151f)',
+ art:svg(B({eye:'normal',aL:25,aR:25,s:1.85})),
+ html:`<div class="tx" style="top:110px"><h1 style="font-size:132px">¿Y SI NO</h1><h1 style="font-size:132px"><em>ME GUSTA?</em></h1></div>
+ <div class="tx" style="top:430px;display:flex;align-items:center;gap:34px"><div class="big" style="font-size:300px">7</div><div><div style="font-size:96px;font-weight:900;letter-spacing:-2px">DÍAS</div><div style="font-size:46px;font-weight:600;color:#cfe6f3;margin-top:6px">de garantía<br>desde Hotmart</div></div></div>
+ <div class="tx" style="top:800px"><div class="sub" style="font-size:42px;color:#cfe6f3">Pides la devolución sin dar explicaciones</div></div>`},
+{id:'s08-para-quien-no',
+ bg:'radial-gradient(800px 700px at 50% 82%,rgba(239,68,68,.24),transparent 62%),linear-gradient(180deg,#0f0707,#2a0d0d 72%,#0f0707)',
+ art:svg(B({eye:'normal',aL:25,aR:25})),
+ html:`<div class="tx" style="top:110px;--em:#fbbf24"><h1 style="font-size:112px">¿PARA QUIÉN</h1><h1 style="font-size:200px"><em>NO ES?</em></h1></div>
+ <div class="tx" style="top:560px"><div class="sub" style="color:#fecaca">No es para quien busca dinero rápido ni puede asumir una pérdida.</div>
+ <div class="row"><span class="chip" style="background:#a3e635;color:#0a2a00;font-size:36px">Decide con calma</span></div></div>`}
+];
+
+document.getElementById('root').innerHTML=CARDS.map(c=>`
+<section class="sh" id="${c.id}" style="background:${c.bg}">
+  <div class="art">${c.art}</div>${c.html}<div class="brand"><img src="../public/img/logo-mextradebot.png" alt=""></div>
+</section>`).join('');
+</script>
+</body>
+</html>

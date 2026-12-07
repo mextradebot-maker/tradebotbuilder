@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Tarjetas WhatsApp MexTradeBot v3</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--lime:#a3e635;--teal:#22d3cf}
+*{box-sizing:border-box;margin:0}
+body{background:#222;font-family:'Lexend','Segoe UI',sans-serif}
+.card{position:relative;width:1080px;height:1080px;overflow:hidden;margin:0 0 24px;color:#fff;
+  --fg:#fff;--muted:#b6c7dc;--em:var(--lime);--eb:var(--teal);--foot:#7f93ad}
+.stage{position:absolute;inset:0}
+.stage svg{width:1080px;height:1080px;display:block;overflow:visible}
+.logo{position:absolute;left:64px;top:52px;width:196px;height:130px;background:#fff;border-radius:30px;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 12px 36px rgba(0,0,0,.35)}
+.logo img{width:164px;display:block}
+.copy{position:absolute;left:80px;top:222px;width:930px;color:var(--fg)}
+.copy.center{left:40px;width:1000px;text-align:center}
+.eyebrow{font-size:27px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--eb);margin-bottom:18px;display:flex;align-items:center;gap:16px}
+.center .eyebrow{justify-content:center}
+.eyebrow::before{content:"";width:46px;height:4px;border-radius:2px;background:var(--em)}
+h1{font-size:86px;font-weight:800;line-height:1.03;letter-spacing:-2.6px}
+h1 em{font-style:normal;color:var(--em)}
+.sub{margin-top:26px;font-size:36px;line-height:1.32;color:var(--muted);max-width:480px}
+.center .sub{margin-left:auto;margin-right:auto}
+ul{list-style:none;padding:0;margin-top:22px;max-width:520px}
+li{display:flex;align-items:flex-start;gap:20px;font-size:30px;font-weight:600;line-height:1.25;margin-bottom:18px;color:var(--fg)}
+li::before{content:"";flex:none;margin-top:9px;width:18px;height:18px;border-radius:50%;background:var(--em);box-shadow:0 0 0 7px rgba(163,230,53,.16)}
+.note{position:absolute;left:80px;bottom:66px;font-size:22px;color:var(--foot);max-width:470px;line-height:1.3}
+.domain{position:absolute;left:80px;bottom:30px;font-size:26px;font-weight:600;color:var(--foot);letter-spacing:.02em}
+
+/* —— variantes —— */
+.c-bien{background:radial-gradient(900px 700px at 76% 78%,rgba(34,211,207,.30),transparent 62%),radial-gradient(640px 520px at 6% 0%,rgba(163,230,53,.10),transparent 60%),linear-gradient(180deg,#050e19,#09203a 62%,#050e19)}
+.c-noche{background:radial-gradient(700px 600px at 84% 12%,rgba(253,230,138,.20),transparent 60%),linear-gradient(180deg,#080a2a,#17174a 70%,#0a0c30);--em:#fde68a;--eb:#c7c9ff;--muted:#c3c6f2;--foot:#8f92c8}
+.c-trader{background:radial-gradient(800px 700px at 85% 40%,rgba(34,211,207,.30),transparent 60%),linear-gradient(160deg,#04222b,#0a3a4a 55%,#04151f)}
+.price{font-size:238px;font-weight:900;line-height:.95;letter-spacing:-10px;color:var(--lime);margin-top:6px;text-shadow:0 0 50px rgba(163,230,53,.35)}
+.per{font-size:32px;font-weight:600;color:#cfe6f3;margin:4px 0 8px}
+.c-trader h1{font-size:66px}
+.c-vip{--em:#fbbf24;--eb:#fbbf24;background:radial-gradient(800px 760px at 66% 62%,rgba(251,191,36,.26),transparent 62%),linear-gradient(180deg,#0a0a12,#1c1505 72%,#0a0a12)}
+.c-vip h1{font-size:76px}.c-vip li::before{background:#fbbf24;box-shadow:0 0 0 7px rgba(251,191,36,.18)}
+.c-robots{background:radial-gradient(900px 700px at 70% 60%,rgba(34,211,207,.26),transparent 62%),linear-gradient(180deg,#04101c,#072a3d 60%,#04101c)}
+.c-xm{background:radial-gradient(620px 520px at 8% 92%,rgba(225,29,46,.30),transparent 62%),radial-gradient(800px 650px at 80% 80%,rgba(34,211,207,.22),transparent 60%),linear-gradient(180deg,#050e19,#0a2038 64%,#050e19)}
+.xmcard{position:absolute;left:372px;top:52px;width:230px;height:130px;background:#fff;border-radius:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 36px rgba(0,0,0,.35)}
+.xmcard img{width:184px;display:block}
+.times{position:absolute;left:290px;top:78px;font-size:64px;font-weight:300;color:#8fa6c2;line-height:1}
+.c-afil{--em:#7dd3fc;--eb:#c4b5fd;background:radial-gradient(800px 700px at 55% 80%,rgba(124,92,255,.28),transparent 62%),linear-gradient(180deg,#070a24,#101f58 70%,#070a24)}
+.c-acceso{--fg:#0f2a43;--muted:#456480;--em:#0e9a96;--eb:#0b7f7c;--foot:#6b84a0;color:#0f2a43;
+  background:linear-gradient(rgba(15,42,67,.05) 1px,transparent 1px) 0 0/60px 60px,linear-gradient(90deg,rgba(15,42,67,.05) 1px,transparent 1px) 0 0/60px 60px,linear-gradient(180deg,#f7fbff,#d9eafa)}
+.c-acceso li::before{background:#86d00f}
+.c-riesgo{--em:#fbbf24;--eb:#fbbf24;background:radial-gradient(700px 600px at 50% 70%,rgba(251,191,36,.20),transparent 62%),linear-gradient(180deg,#0a0a0f,#15110a 70%,#0a0a0f)}
+.c-riesgo .sub{max-width:760px;font-size:30px;margin-top:0}
+.c-chat{background:#0b141a;color:#e9edef}
+.c-chat .wall{position:absolute;inset:0;background:radial-gradient(rgba(255,255,255,.035) 2px,transparent 2.5px) 0 0/44px 44px}
+.hdr{position:absolute;left:0;right:0;top:0;height:150px;background:#202c33;display:flex;align-items:center;gap:26px;padding:0 44px}
+.av{width:96px;height:96px;border-radius:50%;background:#0e9a96;overflow:hidden;flex:none}
+.av svg{width:100%;height:100%;display:block}
+.hdr b{display:block;font-size:40px;font-weight:700}.hdr span{display:block;font-size:26px;color:#8696a0;margin-top:2px}
+.msg{position:absolute;border-radius:30px;padding:26px 34px 40px;font-size:46px;line-height:1.22;font-weight:600}
+.msg small{position:absolute;right:26px;bottom:10px;font-size:20px;color:#8696a0;font-weight:400}
+.msg.in{left:44px;background:#202c33;border-top-left-radius:8px}
+.msg.out{right:44px;background:#005c4b;border-top-right-radius:8px;text-align:left}
+.msg.out small{color:#9ed9c9}
+.msg em{font-style:normal;color:#a3e635}
+.inbar{position:absolute;left:0;right:0;bottom:0;height:116px;background:#202c33;display:flex;align-items:center;gap:20px;padding:0 36px}
+.inbar .field{flex:1;height:68px;border-radius:34px;background:#2a3942;color:#8696a0;font-size:28px;display:flex;align-items:center;padding:0 30px}
+.inbar .send{width:68px;height:68px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center}
+.c-grac{--fg:#06203a;--muted:#0c3a52;--em:#fff;--eb:#06203a;--foot:#0c3a52;color:#06203a;background:radial-gradient(900px 800px at 50% 80%,rgba(255,255,255,.28),transparent 62%),linear-gradient(135deg,#0e9a96,#5ee0b0 56%,#c6f35a)}
+.c-grac h1{font-size:104px;text-shadow:0 4px 0 rgba(6,32,58,.12)}
+.c-grac .eyebrow::before{background:#06203a}
+.c-grac .sub{max-width:760px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const DEFS=`<defs>
+<linearGradient id="gHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34497a"/><stop offset="1" stop-color="#15223e"/></linearGradient>
+<linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3cf"/><stop offset="1" stop-color="#0b7f7c"/></linearGradient>
+<linearGradient id="gFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3cf" stop-opacity="0"/><stop offset="1" stop-color="#22d3cf" stop-opacity=".55"/></linearGradient>
+<filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="blur14" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="blur6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="drop" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#0f2a43" flood-opacity=".28"/></filter>
+<pattern id="haz" width="64" height="64" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="32" height="64" fill="#fbbf24"/><rect x="32" width="32" height="64" fill="#0a0a0f"/></pattern>
+</defs>`;
+
+function rng(seed){let s=seed*9301+49297;return()=>{s=(s*9301+49297)%233280;return s/233280}}
+function floor(col){
+  let o=`<g stroke="url(#gFloor)" stroke-width="2" fill="none" opacity=".55">`;
+  for(let x=-900;x<=1980;x+=150) o+=`<line x1="${x}" y1="1100" x2="540" y2="740"/>`;
+  for(let i=0;i<9;i++){const y=760+Math.pow(i/8,1.9)*330;o+=`<line x1="0" y1="${y}" x2="1080" y2="${y}"/>`}
+  return o+'</g>';
+}
+function arm(side,ang,L=88){
+  const S=side<0?[128,248]:[272,248], r=ang*Math.PI/180;
+  const E=[S[0]+side*Math.sin(r)*L, S[1]+Math.cos(r)*L];
+  return `<line x1="${S[0]}" y1="${S[1]}" x2="${E[0]}" y2="${E[1]}" stroke="#1c2a44" stroke-width="28" stroke-linecap="round"/>
+  <line x1="${S[0]}" y1="${S[1]}" x2="${E[0]}" y2="${E[1]}" stroke="#35508a" stroke-width="8" stroke-linecap="round" opacity=".7"/>
+  <circle cx="${E[0]}" cy="${E[1]}" r="17" fill="#22d3cf"/>`;
+}
+function eyes(k){
+  const L=(cx)=>`<ellipse cx="${cx}" cy="122" rx="15" ry="19" fill="#a3e635" filter="url(#glow)"/>`;
+  const H=(cx)=>`<path d="M${cx-17} 132 Q${cx} 106 ${cx+17} 132" stroke="#a3e635" stroke-width="9" fill="none" stroke-linecap="round" filter="url(#glow)"/>`;
+  const Z=(cx)=>`<path d="M${cx-17} 122 Q${cx} 138 ${cx+17} 122" stroke="#a3e635" stroke-width="8" fill="none" stroke-linecap="round" opacity=".85"/>`;
+  return {normal:L(160)+L(240), happy:H(160)+H(240), sleep:Z(160)+Z(240), wink:L(160)+H(240)}[k];
+}
+function bot(o){
+  const {cx=790,bottom=1040,s=1.2,rot=0,eye='normal',aL=15,aR=15,crown=false,lenL=88,lenR=88,shadow=.45}=o;
+  const tx=cx-200*s, ty=bottom-430*s;
+  return `<g transform="translate(${tx} ${ty}) scale(${s}) rotate(${rot} 200 430)">
+  <ellipse cx="200" cy="424" rx="92" ry="11" fill="#000" opacity="${shadow}" filter="url(#blur6)"/>
+  <ellipse cx="200" cy="384" rx="62" ry="12" fill="#22d3cf" opacity=".55" filter="url(#blur6)"/>
+  <ellipse cx="200" cy="364" rx="34" ry="9" fill="#a3e635" opacity=".7" filter="url(#blur6)"/>
+  <rect x="176" y="194" width="48" height="18" fill="#14203a"/>
+  <rect x="122" y="204" width="156" height="142" rx="54" fill="url(#gBody)"/>
+  <rect x="122" y="204" width="156" height="142" rx="54" fill="none" stroke="#7ff3ee" stroke-opacity=".35" stroke-width="2"/>
+  <rect x="152" y="238" width="96" height="72" rx="18" fill="#06323a" opacity=".6"/>
+  <g fill="#7ff3ee"><rect x="166" y="264" width="10" height="26" rx="2"/><rect x="186" y="272" width="10" height="22" rx="2"/><rect x="206" y="254" width="10" height="34" rx="2"/><rect x="226" y="262" width="10" height="20" rx="2"/></g>
+  <polyline points="162,284 184,276 204,266 224,274 240,256" fill="none" stroke="#a3e635" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  ${arm(-1,aL,lenL)}${arm(1,aR,lenR)}
+  <line x1="200" y1="36" x2="200" y2="6" stroke="#3a5380" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="200" cy="4" r="10" fill="#a3e635" filter="url(#glow)"/>
+  <rect x="96" y="36" width="208" height="168" rx="64" fill="url(#gHead)" stroke="#4466a3" stroke-width="2"/>
+  <rect x="118" y="70" width="164" height="106" rx="46" fill="#08121f"/>
+  ${eyes(eye)}
+  <path d="M184 158 Q200 168 216 158" stroke="#22d3cf" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <rect x="76" y="92" width="28" height="74" rx="14" fill="#86d00f"/><rect x="296" y="92" width="28" height="74" rx="14" fill="#86d00f"/>
+  <path d="M90 100 C90 -2 310 -2 310 100" stroke="#a3e635" stroke-width="9" fill="none" stroke-linecap="round"/>
+  ${crown?`<path d="M146 44 L152 -8 L182 22 L200 -22 L218 22 L248 -8 L254 44 Z" fill="#fbbf24" stroke="#b45309" stroke-width="5" stroke-linejoin="round"/><circle cx="200" cy="-22" r="7" fill="#fff"/>`:''}
+  </g>`;
+}
+function wall(x,y,w,h,seed,op=1){
+  const r=rng(seed);let c='',pts=[];const n=Math.round(w/36),cw=(w-60)/n;let v=h*.55;
+  for(let i=0;i<n;i++){
+    v=Math.max(h*.2,Math.min(h*.8,v+(r()-.55)*h*.14));
+    const cx=x+30+i*cw+cw/2,ch=12+r()*h*.08,up=r()>.4;
+    c+=`<line x1="${cx}" y1="${y+v-ch-12}" x2="${cx}" y2="${y+v+ch+12}" stroke="${up?'#22d3cf':'#5b7aa3'}" stroke-width="3"/><rect x="${cx-8}" y="${y+v-ch/2}" width="16" height="${ch}" rx="3" fill="${up?'#22d3cf':'#5b7aa3'}"/>`;
+    pts.push(`${cx},${y+v}`);
+  }
+  let grid='';for(let i=1;i<5;i++)grid+=`<line x1="${x+14}" y1="${y+i*h/5}" x2="${x+w-14}" y2="${y+i*h/5}" stroke="#22d3cf" stroke-opacity=".18"/>`;
+  return `<g opacity="${op}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="#0b2a3f" fill-opacity=".75" stroke="#22d3cf" stroke-opacity=".6" stroke-width="2.5"/>${grid}${c}<polyline points="${pts.join(' ')}" fill="none" stroke="#a3e635" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/></g>`;
+}
+function stars(seed,n,x0,y0,x1,y1,col='#fff'){
+  const r=rng(seed);let o='';
+  for(let i=0;i<n;i++){const x=x0+r()*(x1-x0),y=y0+r()*(y1-y0),s=2+r()*4;o+=`<circle cx="${x}" cy="${y}" r="${s}" fill="${col}" opacity="${.35+r()*.6}"/>`}
+  return o;
+}
+function sparkle(x,y,k,col){return `<path transform="translate(${x} ${y}) scale(${k/10})" d="M0 -20 L5 -5 L20 0 L5 5 L0 20 L-5 5 L-20 0 L-5 -5 Z" fill="${col}"/>`}
+function chip(x,y,w,t,fill,col){return `<g><rect x="${x}" y="${y}" width="${w}" height="54" rx="27" fill="${fill}"/><text x="${x+w/2}" y="${y+37}" text-anchor="middle" font-family="Lexend" font-weight="800" font-size="26" fill="${col}">${t}</text></g>`}
+const spot=(x,y,r,c='#22d3cf',o=.22)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" opacity="${o}" filter="url(#blur14)"/>`;
+function shield(cx,bottom,s){
+  const tx=cx-200*s,ty=bottom-430*s;
+  return `<g transform="translate(${tx} ${ty}) scale(${s})"><path d="M200 214 L300 244 C300 322 262 366 200 396 C138 366 100 322 100 244 Z" fill="#fbbf24" stroke="#b45309" stroke-width="8" stroke-linejoin="round"/><path d="M200 246 v62" stroke="#7c2d12" stroke-width="20" stroke-linecap="round"/><circle cx="200" cy="342" r="11" fill="#7c2d12"/></g>`;
+}
+function bubbleSvg(x,y,w,h,fill,inner,tail='l'){
+  const t=tail==='l'?`<path d="M${x+34} ${y+h-4} L${x+14} ${y+h+30} L${x+70} ${y+h-4} Z" fill="${fill}"/>`:`<path d="M${x+w-34} ${y+h-4} L${x+w-14} ${y+h+30} L${x+w-70} ${y+h-4} Z" fill="${fill}"/>`;
+  return `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2.4}" fill="${fill}"/>${t}${inner}</g>`;
+}
+function confetti(seed,n,x0,y0,x1,y1){
+  const r=rng(seed);let o='';const cols=['#06203a','#ffffff','#fbbf24','#e11d48','#0e9a96'];
+  for(let i=0;i<n;i++){const x=x0+r()*(x1-x0),y=y0+r()*(y1-y0),w=10+r()*16,h=24+r()*26,a=r()*180;
+    o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${cols[i%5]}" opacity="${.6+r()*.4}" transform="rotate(${a} ${x} ${y})"/>`;}
+  return o;
+}
+
+const LOGO=`<div class="logo"><img src="../public/img/logo-mextradebot.png" alt="MexTradeBot"></div>`;
+const copy=(c,cls='')=>`<div class="copy ${cls}"><div class="eyebrow">${c.eb}</div><h1>${c.h}</h1>${c.mid||''}${c.sub?`<p class="sub">${c.sub}</p>`:''}${c.li?`<ul>${c.li.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`;
+const foot=(note,dom=true)=>(note?`<div class="note">${note}</div>`:'')+(dom?`<div class="domain">mextradebot.com.mx</div>`:'');
+const svg=(inner)=>`<div class="stage"><svg viewBox="0 0 1080 1080">${DEFS}${inner}</svg></div>`;
+
+const CARDS=[
+// 1 · BIENVENIDA — héroe clásico
+()=>({id:'bienvenida',cls:'c-bien',html:svg(floor()+spot(790,780,260)+bot({eye:'happy',aL:18,aR:150})+
+  bubbleSvg(850,478,196,84,'#fff',`<text x="948" y="535" text-anchor="middle" font-family="Lexend" font-weight="800" font-size="38" fill="#08121f">¡Hola!</text>`,'l'))+
+  LOGO+copy({eb:'Bienvenido',h:'Tu estrategia<br>merece un <em>método.</em>',sub:'Robots, backtesting y educación para MetaTrader 5.'})+foot('Plataforma educativa. No es asesoría financiera ni garantiza resultados.')}),
+
+// 2 · AUSENCIA — noche, composición centrada
+()=>{
+  const mask=`<mask id="mk"><rect width="1080" height="1080" fill="#000"/><circle cx="900" cy="150" r="96" fill="#fff"/><circle cx="944" cy="120" r="90" fill="#000"/></mask>`;
+  return {id:'ausencia',cls:'c-noche',html:svg(mask+stars(7,44,0,30,1080,420)+
+   `<circle cx="900" cy="150" r="150" fill="#fde68a" opacity=".16" filter="url(#blur14)"/><rect width="1080" height="1080" fill="#fde68a" mask="url(#mk)"/>
+    <ellipse cx="200" cy="1030" rx="360" ry="70" fill="#3b3b8f" opacity=".5" filter="url(#blur14)"/><ellipse cx="900" cy="1050" rx="380" ry="80" fill="#3b3b8f" opacity=".5" filter="url(#blur14)"/>`+
+   spot(540,820,260,'#8b8bff',.18)+bot({eye:'sleep',rot:-6,aL:8,aR:8,cx:540,s:1.0,bottom:1050})+
+   `<g font-family="Lexend" font-weight="800" fill="#fde68a"><text x="660" y="760" font-size="80">Z</text><text x="722" y="694" font-size="56" opacity=".85">z</text><text x="766" y="644" font-size="40" opacity=".65">z</text></g>`)+
+   LOGO+copy({eb:'Fuera de horario',h:'Descansamos.<br>Tu mensaje, <em>no.</em>',sub:'Te respondemos el siguiente día hábil.'},'center')+foot('',true).replace('left:80px','')}},
+
+// 3 · PLAN TRADER — el precio como héroe
+()=>({id:'planes-trader',cls:'c-trader',html:svg(floor()+spot(880,700,240)+wall(700,430,350,260,11,.5)+bot({eye:'happy',aL:112,aR:15,cx:880,s:.98,bottom:790})+
+  chip(742,812,266,'CONOCE EL PLAN','#a3e635','#16300a'))+
+  LOGO+copy({eb:'Membresía Trader',h:'Tu primer robot,',mid:`<div class="price">$197</div><div class="per">al mes · MXN</div>`,li:['Robots DEMO ilimitados','5 robots en cuenta REAL','Backtesting en 34 activos','Alertas en tu canal de Telegram']})+foot('El trading implica riesgo de pérdida.')}),
+
+// 4 · PLAN VIP — dorado, insignia de precio
+()=>({id:'planes-vip',cls:'c-vip',html:svg(stars(3,18,500,420,1060,1000,'#fbbf24')+
+  `<g transform="rotate(-8 190 560)"><circle cx="190" cy="560" r="124" fill="#fbbf24"/><circle cx="190" cy="560" r="112" fill="none" stroke="#7c4a03" stroke-width="3" stroke-dasharray="3 9"/>
+   <text x="190" y="568" text-anchor="middle" font-family="Lexend" font-weight="900" font-size="84" fill="#2a1a02">$330</text>
+   <text x="190" y="608" text-anchor="middle" font-family="Lexend" font-weight="700" font-size="26" fill="#2a1a02">al mes · MXN</text></g>`+
+  spot(760,780,270,'#fbbf24',.22)+bot({eye:'happy',aL:12,aR:150,cx:770,s:1.1,bottom:1010,crown:true})+
+  sparkle(560,520,12,'#fbbf24')+sparkle(1020,520,10,'#fbbf24')+sparkle(1030,900,12,'#fbbf24'))+
+  LOGO+copy({eb:'Membresía VIP',h:'Robots sin límite<br>y <em>alguien contigo</em>'}).replace('</div></div>','</div></div>')+
+  `<ul style="position:absolute;left:80px;top:716px;max-width:470px;color:#fff">${['Robots DEMO y REAL ilimitados','Te ayudamos a conectarlos','Validamos tu estrategia','Backtesting y alertas en Telegram'].map(x=>`<li style="font-size:28px">${x}</li>`).join('')}</ul>`+foot('',true)}),
+
+// 5 · ROBOTS — la gráfica a sangre
+()=>({id:'robots',cls:'c-robots',html:svg(floor()+wall(10,610,1060,270,5,.55)+spot(800,760,280)+bot({eye:'normal',aL:14,aR:112,cx:800,s:1.05,bottom:1050})+
+  chip(80,905,150,'DEMO','#a3e635','#16300a')+chip(250,905,262,'BACKTESTING','#22d3cf','#04323a'))+
+  LOGO+copy({eb:'Robots de trading',h:'Primero, DEMO.<br>Luego <em>decides tú.</em>',sub:'Backtesting en 34 activos antes de operar en real.'})+foot('',false)+`<div class="note" style="bottom:30px">Los resultados pasados no garantizan resultados futuros.</div>`}),
+
+// 6 · XM — dos logos: MexTradeBot × XM Partners
+()=>({id:'xm',cls:'c-xm',html:svg(floor()+
+  `<g><circle cx="160" cy="880" r="66" fill="#22d3cf" filter="url(#glow)" opacity=".35"/><circle cx="160" cy="880" r="58" fill="#22d3cf"/><text x="160" y="906" text-anchor="middle" font-family="Lexend" font-weight="900" font-size="74" fill="#06323a">1</text>
+    <circle cx="400" cy="880" r="66" fill="#a3e635" filter="url(#glow)" opacity=".3"/><circle cx="400" cy="880" r="58" fill="#a3e635"/><text x="400" y="906" text-anchor="middle" font-family="Lexend" font-weight="900" font-size="74" fill="#1a2e06">2</text>
+    <path d="M226 880 H326" stroke="#7ff3ee" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/><path d="M316 862 l22 18 l-22 18" fill="none" stroke="#7ff3ee" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M470 880 Q560 850 650 870" fill="none" stroke="#7ff3ee" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/>
+    <g font-family="Lexend" font-weight="700" font-size="26" fill="#e7f0fb" text-anchor="middle"><text x="160" y="988">Abre tu cuenta</text><text x="400" y="988">Conéctala a MT5</text></g></g>`+
+  spot(840,780,260)+bot({eye:'happy',aL:105,aR:20,cx:850,s:1.12,bottom:1040}))+
+  LOGO+`<div class="times">×</div><div class="xmcard"><img src="assets/xm-partners.jpg" alt="XM Partners"></div>`+
+  copy({eb:'Cuenta XM',h:'Tu cuenta XM<br>en <em>2 pasos.</em>',sub:'Ábrela y conéctala a MetaTrader 5.'})}),
+
+// 7 · AFILIADOS — red radial
+()=>{
+  const nodes=[[120,720],[300,860],[780,620],[970,750],[940,930]]; const b=[570,850]; let o='';
+  nodes.forEach(n=>{o+=`<line x1="${b[0]}" y1="${b[1]}" x2="${n[0]}" y2="${n[1]}" stroke="#7dd3fc" stroke-opacity=".65" stroke-width="3" stroke-dasharray="3 12" stroke-linecap="round"/>`});
+  nodes.forEach((n,i)=>{o+=`<circle cx="${n[0]}" cy="${n[1]}" r="54" fill="#101f58" stroke="${i%2?'#c4b5fd':'#7dd3fc'}" stroke-width="4" filter="url(#glow)"/><circle cx="${n[0]}" cy="${n[1]-10}" r="15" fill="#e7f0fb"/><path d="M${n[0]-27} ${n[1]+33} C${n[0]-27} ${n[1]+8} ${n[0]+27} ${n[1]+8} ${n[0]+27} ${n[1]+33} Z" fill="#e7f0fb"/>`});
+  [[330,600,12],[700,520,9],[1020,560,11]].forEach(a=>o+=sparkle(a[0],a[1],a[2],'#c4b5fd'));
+  return {id:'afiliados',cls:'c-afil',html:svg(floor()+spot(570,820,280,'#7c5cff',.25)+o+bot({eye:'happy',aL:150,aR:150,cx:570,s:1.0,bottom:1010}))+
+   LOGO+copy({eb:'Afiliados',h:'Comparte lo<br>que <em>aprendes.</em>',sub:'Conoce el programa de afiliados y sus reglas.'})+foot('',true)};},
+
+// 8 · ACCESO — modo claro, interfaz grande
+()=>{
+  const cx=500,cy=520;
+  const ui=`<g filter="url(#drop)"><rect x="${cx}" y="${cy}" width="520" height="430" rx="38" fill="#fff"/></g>
+   <path d="M${cx} ${cy+66} h520" stroke="#e3edf7" stroke-width="3"/><circle cx="${cx+40}" cy="${cy+33}" r="9" fill="#86d00f"/><circle cx="${cx+68}" cy="${cy+33}" r="9" fill="#cbd9e8"/><circle cx="${cx+96}" cy="${cy+33}" r="9" fill="#cbd9e8"/>
+   <circle cx="${cx+260}" cy="${cy+138}" r="38" fill="#0e9a96"/><path d="M${cx+192} ${cy+226} C${cx+198} ${cy+180} ${cx+322} ${cy+180} ${cx+328} ${cy+226} Z" fill="#0e9a96"/>
+   <rect x="${cx+60}" y="${cy+250}" width="400" height="44" rx="22" fill="#eef4fa"/><text x="${cx+90}" y="${cy+281}" font-family="Lexend" font-size="22" fill="#6b84a0">correo@ejemplo.com</text>
+   <rect x="${cx+60}" y="${cy+308}" width="400" height="44" rx="22" fill="#eef4fa"/><text x="${cx+90}" y="${cy+339}" font-family="Lexend" font-size="22" fill="#6b84a0">••••••••</text>
+   <rect x="${cx+60}" y="${cy+366}" width="400" height="46" rx="23" fill="#86d00f"/><text x="${cx+260}" y="${cy+400}" text-anchor="middle" font-family="Lexend" font-weight="800" font-size="26" fill="#16300a">Entrar</text>`;
+  const key=`<g transform="translate(405 826) rotate(-18)"><circle cx="0" cy="0" r="22" fill="none" stroke="#f59e0b" stroke-width="10"/><path d="M22 0 H92 M70 0 v22 M88 0 v16" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" fill="none"/></g>`;
+  return {id:'acceso',cls:'c-acceso',html:svg(spot(250,800,220,'#0e9a96',.16)+ui+bot({eye:'happy',aL:15,aR:105,cx:250,s:1.0,bottom:1040,shadow:.25})+key+
+    `<text x="${cx+260}" y="${cy+450}" text-anchor="middle" font-family="Lexend" font-weight="600" font-size="24" fill="#0b7f7c">¿Olvidaste tu contraseña? Recupérala aquí</text>`)+
+    LOGO+copy({eb:'Panel de alumnos',h:'Tu panel<br><em>te espera.</em>',sub:'Inicia sesión y sigue aprendiendo.'}).replace('class="sub"','class="sub" style="max-width:380px"')+foot('',true)};},
+
+// 9 · RIESGO — franjas de precaución
+()=>({id:'riesgo',cls:'c-riesgo',html:svg(`<rect x="0" y="0" width="1080" height="52" fill="url(#haz)"/><rect x="0" y="1028" width="1080" height="52" fill="url(#haz)"/>`+
+  spot(540,780,300,'#fbbf24',.16)+bot({eye:'normal',aL:112,aR:112,lenL:34,lenR:34,cx:540,s:1.0,bottom:930})+shield(540,930,1.0))+
+  LOGO.replace('top:52px','top:84px')+copy({eb:'Aviso importante',h:'Antes de operar,<br>entiende el <em>riesgo.</em>'},'center').replace('top:222px','top:222px')+
+  `<div class="copy center" style="top:944px"><p class="sub">Puedes perder parte o todo tu capital. Lee el aviso completo.</p></div>`}),
+
+// 10 · HUMANO — conversación
+()=>({id:'humano',cls:'c-chat',html:`<div class="wall"></div>
+  <div class="hdr"><div class="av"><svg viewBox="60 -20 280 240" xmlns="http://www.w3.org/2000/svg">${DEFS}${bot({cx:200,bottom:430,s:1,eye:'happy',aL:15,aR:15})}</svg></div><div><b>MexTradeBot</b><span>en línea</span></div></div>
+  <div class="msg in" style="top:196px;width:800px">¿Prefieres hablar con una <em>persona?</em><small>10:42</small></div>
+  <div class="msg out" style="top:446px;width:700px">Sí, quiero hablar con alguien<small>10:43 ✓✓</small></div>
+  <div class="msg in" style="top:640px;width:830px">Déjanos tu nombre y tu duda. Una persona del equipo te responde.<small>10:43</small></div>
+  <div class="msg in" style="top:960px;width:150px;padding:20px 0 20px;text-align:center;font-size:56px;letter-spacing:6px;color:#8696a0;display:none">···</div>
+  <div class="inbar"><div class="field">Escribe tu nombre y tu duda…</div><div class="send"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5v6.6l11 1.9-11 1.9z" fill="#fff"/></svg></div></div>`}),
+
+// 11 · GRACIAS — celebración luminosa
+()=>({id:'gracias',cls:'c-grac',html:svg(confetti(31,40,0,570,1080,1060)+bot({eye:'happy',aL:158,aR:158,cx:540,s:1.12,bottom:1040,shadow:.3})+
+  sparkle(150,640,14,'#fff')+sparkle(940,600,16,'#fff')+sparkle(240,930,11,'#fff')+sparkle(880,930,12,'#fff'))+
+  LOGO+copy({eb:'Gracias',h:'Gracias por<br><em>escribirnos.</em>',sub:'Aquí estamos si necesitas algo más.'},'center')})
+];
+
+document.getElementById('root').innerHTML=CARDS.map(f=>{const c=f();return `<section class="card ${c.cls}" id="${c.id}">${c.html}</section>`}).join('');
+</script>
+</body>
+</html>
