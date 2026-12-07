@@ -27,6 +27,8 @@ despacha por path hacia la lógica de cada endpoint:
   POST /api/v1/leads — formulario público de la landing de ventas (nombre, correo, WhatsApp), ver api/leads.py
   POST /api/v1/afiliados — solicitud de afiliación desde la landing de afiliados, ver api/leads.py
   POST /api/v1/hotmart (X-HOTMART-HOTTOK) — webhook de Hotmart: activa/pausa membresías, ver api/hotmart.py
+  GET /api/v1/mayordomo/estado, POST /api/v1/mayordomo/{chat,perfil,comprar,verificar} (cookie del alumno), /admin (X-Admin-Key) — ver api/mayordomo*.py
+  POST /api/v1/mayordomo/pagos (x-signature) — webhook de Mercado Pago, sin cookie, cuerpo <= 64 KB, ver api/mayordomo_pagos.py
   /api/setups pasa antes por api.licencias.gate_setups (licencia o clave de servicio)
 """
 
@@ -69,6 +71,8 @@ RUTA_GRAFICA = "/api/v1/grafica"
 RUTA_ORDENES_MASTER = "/api/v1/ordenes-master"
 RUTA_LEADS = "/api/v1/leads"
 RUTA_AFILIADOS = "/api/v1/afiliados"
+RUTA_MAYORDOMO = "/api/v1/mayordomo"  # + /estado (GET) y /chat /perfil /comprar /verificar /admin /pagos (POST)
+MAX_BODY_MAYORDOMO = 64 * 1024
 
 
 def procesar(payload: dict) -> tuple[int, dict]:
@@ -185,19 +189,27 @@ class handler(BaseHTTPRequestHandler):
             from api.master_trading import procesar_alumnos
 
             status, body = procesar_alumnos(dict(self.headers))
+        elif ruta == f"{RUTA_MAYORDOMO}/estado":
+            from api.mayordomo_cuenta import procesar_estado
+
+            status, body = procesar_estado(dict(self.headers))
         else:
             status, body = 200, {"uso": "POST /api/analizar con {'ohlc': [...]}. GET/POST /api/setups, /api/tendencia, /api/backtest, /api/catalogo — ver README"}
         self._responder(status, body)
 
     def do_POST(self):
+        partes = urlparse(self.path)
+        ruta = partes.path.rstrip("/")
         largo = int(self.headers.get("Content-Length", 0))
+        if ruta.startswith(RUTA_MAYORDOMO + "/") and not 0 <= largo <= MAX_BODY_MAYORDOMO:
+            self._responder(413, {"error": "body demasiado grande"})
+            return
         try:
             payload = json.loads(self.rfile.read(largo) or b"{}")
         except json.JSONDecodeError:
             self._responder(400, {"error": "body inválido, se esperaba JSON"})
             return
 
-        ruta = urlparse(self.path).path.rstrip("/")
         if ruta == RUTA_SETUPS:
             from api.licencias import gate_setups
             from api.setups import procesar as procesar_setups
@@ -285,6 +297,31 @@ class handler(BaseHTTPRequestHandler):
             from api.leads import procesar_afiliado
 
             status, body = procesar_afiliado(payload, getattr(self, "_ip", lambda: "")())
+        elif ruta == f"{RUTA_MAYORDOMO}/pagos":  # webhook de Mercado Pago: sin cookie; la firma se valida adentro
+            from api.mayordomo_pagos import procesar_webhook
+
+            query = {k: v[0] for k, v in parse_qs(partes.query).items()}
+            status, body = procesar_webhook(payload if isinstance(payload, dict) else {}, dict(self.headers), query)
+        elif ruta == f"{RUTA_MAYORDOMO}/chat":
+            from api.mayordomo import procesar_chat
+
+            status, body = procesar_chat(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAYORDOMO}/perfil":
+            from api.mayordomo_cuenta import procesar_guardar_perfil
+
+            status, body = procesar_guardar_perfil(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAYORDOMO}/comprar":
+            from api.mayordomo_pagos import procesar_comprar
+
+            status, body = procesar_comprar(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAYORDOMO}/verificar":
+            from api.mayordomo_pagos import procesar_verificar
+
+            status, body = procesar_verificar(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAYORDOMO}/admin":
+            from api.mayordomo_cuenta import procesar_admin as procesar_mayordomo_admin
+
+            status, body = procesar_mayordomo_admin(payload if isinstance(payload, dict) else {}, dict(self.headers))
         else:
             status, body = procesar(payload)
         self._responder(status, body)
@@ -320,6 +357,70 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(payload, default=str, separators=(",", ":")).encode())
 
 
+def demo_mayordomo() -> None:
+    """Rutas del Mayordomo contra un servidor local real, con los procesar_* sustituidos por falsos."""
+    import http.client
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    from api import mayordomo, mayordomo_cuenta, mayordomo_pagos
+
+    vistos: list[tuple] = []
+
+    def falso(nombre):
+        def f(*args, **kw):
+            vistos.append((nombre, args))
+            return 218, {"ruta": nombre}
+        return f
+
+    originales = {(m, n): getattr(m, n) for m, n in [(mayordomo, "procesar_chat"), (mayordomo_cuenta, "procesar_estado"),
+                  (mayordomo_cuenta, "procesar_guardar_perfil"), (mayordomo_cuenta, "procesar_admin"),
+                  (mayordomo_pagos, "procesar_comprar"), (mayordomo_pagos, "procesar_verificar"), (mayordomo_pagos, "procesar_webhook")]}
+    for (m, n) in originales:
+        setattr(m, n, falso(n))
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+
+    def pedir(metodo, ruta, cuerpo=None, cab=None, crudo=None):
+        c = http.client.HTTPConnection("127.0.0.1", servidor.server_port, timeout=10)
+        datos = crudo if crudo is not None else (json.dumps(cuerpo).encode() if cuerpo is not None else None)
+        c.request(metodo, ruta, body=datos, headers=cab or {})
+        r = c.getresponse()
+        return r.status, json.loads(r.read() or b"{}")
+
+    try:
+        assert pedir("GET", "/api/v1/mayordomo/estado") == (218, {"ruta": "procesar_estado"})
+        for accion, nombre in [("chat", "procesar_chat"), ("perfil", "procesar_guardar_perfil"), ("comprar", "procesar_comprar"),
+                               ("verificar", "procesar_verificar"), ("admin", "procesar_admin")]:
+            vistos.clear()
+            assert pedir("POST", f"/api/v1/mayordomo/{accion}/", {"mensaje": "hola"}) == (218, {"ruta": nombre}), accion
+            assert vistos[0][1][0] == {"mensaje": "hola"}  # el cuerpo llega como dict
+        vistos.clear()  # webhook: el query llega como dict de str, sin cookie, con la firma en las cabeceras
+        st, _ = pedir("POST", "/api/v1/mayordomo/pagos?data.id=9001&type=payment", {"type": "payment"}, {"x-signature": "ts=1,v1=ab"})
+        assert st == 218 and vistos[0][1][0] == {"type": "payment"}
+        assert vistos[0][1][2] == {"data.id": "9001", "type": "payment"}
+        assert {k.lower(): v for k, v in vistos[0][1][1].items()}["x-signature"] == "ts=1,v1=ab"
+        vistos.clear()  # tope de cuerpo: 413 sin llegar al modulo (mayordomo)
+        assert pedir("POST", "/api/v1/mayordomo/pagos", crudo=b"x" * (MAX_BODY_MAYORDOMO + 1))[0] == 413
+        assert pedir("POST", "/api/v1/mayordomo/chat", crudo=b"{no es json")[0] == 400
+        assert vistos == []
+        # no es "uso" por defecto, y una ruta desconocida del prefijo si lo es
+        assert "uso" in pedir("GET", "/api/v1/mayordomo/nada")[1]
+    finally:
+        servidor.shutdown()
+        for (m, n), f in originales.items():
+            setattr(m, n, f)
+
+    # sin los falsos: estado sin cookie -> 401 (la sesion real, sin tocar la base)
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    try:
+        assert pedir("GET", "/api/v1/mayordomo/estado")[0] == 401
+    finally:
+        servidor.shutdown()
+    print("api.analizar.demo_mayordomo() OK — 7 rutas, topes de cuerpo y 401 sin cookie")
+
+
 def demo() -> None:
     import numpy as np
 
@@ -350,6 +451,7 @@ def demo() -> None:
     assert status_vacio == 400 and "error" in body_vacio
 
     print(f"api.analizar.demo() OK — status={status}, {len(body['setups'])} setups")
+    demo_mayordomo()
 
 
 if __name__ == "__main__":
