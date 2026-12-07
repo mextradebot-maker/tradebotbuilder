@@ -60,17 +60,12 @@ def inicio_vela(ahora: datetime, temporalidad: str) -> datetime:
 
 
 def mercado_abierto(simbolo: str, ahora: datetime) -> bool:
-    if simbolo in CRIPTO:
+    """Una sola fuente de verdad: master/calendario.py (horarios medidos en las velas de XM). Sin calendario -> abierto."""
+    from master.calendario import abierto
+    try:
+        return abierto(simbolo, ahora.astimezone(timezone.utc))
+    except ValueError:
         return True
-    t = ahora.astimezone(timezone.utc)
-    # forex: cierra viernes 21:00 UTC, abre domingo 21:00 UTC
-    if t.weekday() == 5:
-        return False
-    if t.weekday() == 4 and t.hour >= 21:
-        return False
-    if t.weekday() == 6 and t.hour < 21:
-        return False
-    return True
 
 
 def serie_base(temporalidad: str) -> str | None:

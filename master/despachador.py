@@ -223,6 +223,15 @@ def ordenar_cierre(repo, licencia_id: int, simbolo: str, temporalidad: str, moti
     return c if repo.crear_cierre(c) else None
 
 
+def _abierto(simbolo: str, ahora: datetime) -> bool:
+    """Mercado abierto segun master/calendario.py; un simbolo sin calendario no se bloquea."""
+    from master.calendario import abierto
+    try:
+        return abierto(simbolo, ahora)
+    except ValueError:
+        return True
+
+
 def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, est: dict,
           acks: list[dict] | None = None, habilitado: bool = True, ahora: datetime | None = None,
           cfg: dict | None = None, cierre_auto: bool = False) -> dict:
@@ -283,6 +292,10 @@ def pulso(repo, licencia_id: int, cuenta: int, simbolo: str, temporalidad: str, 
                 "estado": "cierre", "motivos": []}
 
     orden = repo.orden_para_entregar(licencia_id, simbolo, temporalidad, ahora)
+    if orden is not None and not _abierto(simbolo, ahora):  # no se manda senal con el mercado cerrado: espera la apertura o caduca
+        repo.guardar_cuenta(cuenta, pico, c.get("halt"))
+        return {"orden": None, "cierre": None, "estado": "mercado_cerrado",
+                "motivos": [f"Mercado cerrado ({simbolo}): la orden espera la apertura"]}
     if orden is None:
         repo.guardar_cuenta(cuenta, pico, c.get("halt"))
         return {"orden": None, "cierre": None, "estado": "sin_orden", "motivos": []}
@@ -1021,14 +1034,21 @@ def demo() -> None:
 
     # 15. punta a punta: activacion sin estrategia explicita (Telegram) -> candidato -> orden -> ack "colocada" con el
     # BUY STOP pendiente -> se llena horas despues -> 7 h despues del llenado, cierre (con cierre_auto apagado)
-    t0 = datetime(2026, 11, 6, 23, 5, tzinfo=timezone.utc)   # 00:05 Barcelona del 7 nov
-    ventana = datetime(2026, 11, 7, 8, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 11, 3, 23, 5, tzinfo=timezone.utc)   # 00:05 Barcelona del miercoles 4 nov (martes 18:05 en NY: el oro ya reabrio)
+    ventana = datetime(2026, 11, 4, 8, 0, tzinfo=timezone.utc)
     repoE = MemRepo()
     repoE.activar(21, "XAUUSD", "Diario", True)               # lo que hace procesar_aceptar_post: sin estrategia
     assert repoE.robots[(21, "XAUUSD", "Diario")]["estrategia"] == "vela_medianoche"
-    assert recibir_candidato_vela_medianoche(repoE, "XAUUSD", 2650.0, date(2026, 11, 6), ventana, t0) == {"aperturas": 1, "robots": 1}
+    assert recibir_candidato_vela_medianoche(repoE, "XAUUSD", 2650.0, date(2026, 11, 3), ventana, t0) == {"aperturas": 1, "robots": 1}
     estE = {"balance": 10000, "equity": 10000, "pnl_hoy": 0, "racha": 0, "riesgo_abierto_pct": 0, "posiciones": 0, "pendientes": 0,
             "riesgo_pct": 2.0, "tick_size": 0.01, "tick_value": 1.0, "vol_min": 0.01, "vol_max": 100, "vol_step": 0.01}
+    # mercado cerrado (oro en su pausa diaria, martes 17:30 NY): no se manda la senal, se avisa y la orden sigue esperando
+    r = pulso(repoE, 21, 2121, "XAUUSD", "Diario", estE, ahora=t0 - timedelta(minutes=35))
+    assert r["estado"] == "mercado_cerrado" and r["orden"] is None and "XAUUSD" in r["motivos"][0], r
+    assert repoE.ordenes[next(iter(repoE.ordenes))]["estado"] != "entregada"
+    # cripto nunca cierra: la compuerta no la toca
+    assert _abierto("BTCUSD", datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)) and not _abierto("EURUSD", datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc))
+    assert _abierto("XAUUSD", t0) and _abierto("SIMBOLO_SIN_CALENDARIO", t0)  # abre 18:00 NY en punto; sin calendario no bloquea
     # 20 min despues (mas que TTL_ORDEN_S: el VPS estuvo caido) la orden sigue viva y se entrega
     r = pulso(repoE, 21, 2121, "XAUUSD", "Diario", estE, ahora=t0 + timedelta(minutes=20))
     assert r["estado"] == "entregada" and r["orden"]["estrategia"] == "vela_medianoche" and r["orden"]["lotes"] > 0, r
