@@ -73,7 +73,7 @@ Quién recibe los 30 mensajes gratis: membresía vigente de Hotmart, tu correo d
 5. Reenvía el webhook desde el panel de Mercado Pago: no debe duplicar créditos.
 6. Un reembolso desde Mercado Pago **no resta** (decisión tuya): se ignora; cualquier ajuste se hace a mano con la ruta de administrador.
 7. Un evento de Hotmart de prueba sigue respondiendo 200 sin tocar créditos.
-8. **Confirmar lo que solo la prueba real puede confirmar** (el código lo dedujo de la documentación): que llegue la firma `x-signature` con `data.id` (si Mercado Pago manda el formato antiguo, el webhook responde 401), que la búsqueda por `date_last_updated` funcione en la conciliación, y los parámetros con que regresa el alumno a `/alumnos`.
+8. **Confirmar lo que solo la prueba real puede confirmar** (el código lo dedujo de la documentación): que llegue la firma `x-signature` con `data.id` (si Mercado Pago manda el formato antiguo, el webhook responde 401), que la búsqueda por `date_last_updated` funcione en la conciliación, y los parámetros con que regresa el alumno al panel (`/?pago=ok`, más los que agregue Mercado Pago).
 
 ## 5. Medición de costo y de comportamiento (tú, cuesta dinero)
 
