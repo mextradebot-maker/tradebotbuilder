@@ -19,7 +19,7 @@
 @media(max-width:1200px){.ag-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:800px){body{padding:10px}#wizard>div{display:block}#wizard aside{width:auto;border-right:0;border-bottom:1px solid var(--mt-line);padding:15px}#wizard aside>div{padding-bottom:10px}#mtbSidebarNav{flex-direction:row;flex-wrap:wrap;gap:3px}.mtb-side-btn{width:auto;font-size:11px;padding:8px}.ag-nav-group{display:none}#wizard aside+div>div:first-child,#wizard aside+div>div:last-child{padding:20px}#app{gap:25px;grid-template-columns:1fr;min-height:0}#app>.text-center{grid-row:auto;margin-top:20px}#regBlock,#loginBlock{grid-column:1;grid-row:auto}#app h1{font-size:32px}#app>.text-center p{font-size:14px;max-width:none}.ag-title{font-size:27px}}@media(max-width:480px){.ag-grid{grid-template-columns:1fr}.ag-toolbar input{width:100%}.ag-controls{width:100%}#wizard aside+div>div:first-child,#wizard aside+div>div:last-child{padding:16px}.ag-panel{padding:16px}.ag-metrics{gap:6px}.ag-metrics strong{font-size:15px}.ag-table th,.ag-table td{padding:10px 6px}.ag-title{font-size:25px}#app form{padding:20px}}
 .ag-btn[aria-pressed=true]{border-color:var(--mt-accent);box-shadow:inset 3px 0 var(--mt-accent)}
 .ag-toolbar input,.ag-toolbar select{padding:10px 12px;border:1px solid var(--mt-line);border-radius:8px;min-height:42px;background:var(--mt-panel);color:var(--mt-text)}
-</style><link rel='stylesheet' href='/analisis-tecnico.css'><link rel='stylesheet' href='/panel-fondo.css?v=20261110'><link rel='stylesheet' href='/tailwind.css?v=20261104'></head><body class='min-h-screen flex items-center justify-center p-4'><div id='app' class='w-full max-w-md'><div class='text-center mb-6'><div class='inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-slate-800 to-green-500 rounded-2xl mb-3'><span class='text-white text-3xl'>&#129302;</span></div><h1 class='text-2xl font-extrabold text-slate-800'>Panel de Alumnos MexTradeBot</h1><p class='text-slate-500 text-sm mt-1'>Registrate o inicia sesion para conectar tu cuenta XM y recibir tus robots</p></div><div id='regBlock'><form id='regForm' onsubmit='event.preventDefault(); handleRegSubmit(); return false;' class='bg-white rounded-2xl shadow-xl p-6 space-y-4'><div><label class='text-sm font-semibold text-slate-700'>Nombre completo</label><input required name='nombre_completo' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Correo electronico</label><input required type='email' name='correo' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Telefono de recuperacion</label><input required name='telefono_recuperacion' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Contrasena para el panel</label><div class='flex gap-2 mt-1'><input required id='password' name='password' type='text' class='flex-1 border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /><button type='button' id='genBtn' class='px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-sm font-semibold text-slate-700'>Generar</button></div><p class='text-xs text-slate-400 mt-1'>Puedes escribir la tuya o generar una automatica. Guardala, no la volveremos a mostrar.</p></div><button id='regSubmitBtn' type='submit'  class='mtb-btn w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-lg transition'>Crear mi cuenta</button><label id='mtbMayor18' class='flex items-start gap-2 text-xs text-slate-500'><input required type='checkbox' id='mtbMayor18Chk' name='mayor_18' value='1' class='mt-0.5 shrink-0' /><span>Soy mayor de 18 a&ntilde;os.</span></label><label id='mtbConsentimiento' class='flex items-start gap-2 text-xs text-slate-500'><input required type='checkbox' id='mtbAcepta' name='acepta_terminos' value='1' class='mt-0.5 shrink-0' /><span>Soy mayor de edad y acepto los <a href='/terminos-y-condiciones.html' target='_blank' rel='noopener' class='underline'>t&eacute;rminos y condiciones</a>, el <a href='/aviso-de-riesgo.html' target='_blank' rel='noopener' class='underline'>aviso de riesgo</a> y el <a href='/aviso-de-privacidad.html' target='_blank' rel='noopener' class='underline'>aviso de privacidad</a>. Entiendo que el trading conlleva riesgo de p&eacute;rdida de capital y que MexTradeBot no es asesor de inversiones.</span></label><p id='errMsg' class='text-red-600 text-sm hidden'></p></form><p class='text-center text-sm text-slate-500 mt-4'>&#191;Ya tienes cuenta? <button type='button' id='irALogin' onclick="mostrar('loginBlock')" class='text-green-600 font-semibold underline cursor-pointer'>Inicia sesion</button></p></div><div id='loginBlock' class='hidden'><form id='loginForm' onsubmit='event.preventDefault(); handleLoginSubmit(); return false;' class='bg-white rounded-2xl shadow-xl p-6 space-y-4'><div><label class='text-sm font-semibold text-slate-700'>Correo electronico</label><input required type='email' name='correo' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Contrasena</label><input required name='password' type='password' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><button id='loginSubmitBtn' type='submit'  class='mtb-btn w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 rounded-lg transition'>Iniciar sesion</button><p id='loginErrMsg' class='text-red-600 text-sm hidden'></p></form><p class='text-center text-sm text-slate-500 mt-4'>&#191;No tienes cuenta? <button type='button' id='irARegistro' onclick="mostrar('regBlock')" class='text-green-600 font-semibold underline cursor-pointer'>Registrate</button></p></div></div><div id='wizard' class='hidden w-full' style='max-width:1120px'><div class='bg-white rounded-2xl shadow-xl overflow-hidden flex' style='min-height:560px'><aside class='w-56 shrink-0 border-r border-slate-200 flex flex-col p-3'><div class='mb-3 px-1'><div class='font-extrabold text-slate-800 text-sm'>MexTradeBot</div><div class='text-xs text-slate-400'>Panel de Alumnos</div></div><nav id='mtbSidebarNav' class='flex flex-col gap-1 flex-1'><button type='button' class='mtb-side-btn mtb-btn' data-page='resumen'>Resumen</button><button type='button' class='mtb-side-btn mtb-btn' data-page='catalogoTop'>Catalogo de Activos</button><button type='button' class='mtb-side-btn mtb-btn' data-page='botsProduccion' aria-current='true'>Bots en Produccion</button><button type='button' class='mtb-side-btn mtb-btn' data-page='conexionXm'>Conexion XM</button><button type='button' class='mtb-side-btn mtb-btn' data-page='calendario'>Calendario Economico</button><button type='button' class='mtb-side-btn mtb-btn' data-page='constructor'>Constructor de Bots<span class='mtb-side-pill'>Pronto</span></button><button type='button' id='glosarioBtn' class='mtb-side-btn mtb-btn'>Glosario</button><a href='https://t.me/ricardopenac' target='_blank' rel='noopener' class='mtb-side-btn mtb-btn'><svg width='18' height='18' viewBox='0 0 240 240' aria-hidden='true'><circle cx='120' cy='120' r='120' fill='#26A5E4'></circle><path fill='#fff' d='M53 118l125-48c6-2 11 1 9 10l-21 101c-2 8-7 10-14 6l-38-28-18 17c-2 2-4 4-8 4l3-40 74-67c3-3-1-4-4-2l-91 57-39-12c-8-3-8-9 2-12z'></path></svg><span>Telegram</span></a></nav></aside><div class='flex-1 min-w-0 flex flex-col'><div class='flex items-center justify-between px-6 py-4 border-b border-slate-200'><div><h1 id='pageTitulo' class='text-xl font-extrabold text-slate-800'>Bots en Produccion</h1><p id='wizardSaludo' class='text-slate-500 text-sm'></p></div><div class='flex items-center gap-4'><button type='button' class='mtb-tema-btn mtb-tema-top' data-tema-btn></button><a id='cerrarSesionBtn' href='/webhook/panel-alumnos-logout' class='mtb-btn text-sm font-semibold text-slate-500 underline'>Cerrar sesion</a></div></div><div class='p-6 flex-1 overflow-auto'><div id='page-master' hidden></div><div id='page-resumen' hidden><div id='resumenContenido' class='text-slate-400 text-sm'>Cargando resumen...</div></div><div id='page-catalogoTop' hidden><div id='catalogoTopContenido' class='text-slate-400 text-sm'>Cargando catalogo...</div></div><div id="page-botsProduccion">
+</style><link rel='stylesheet' href='/analisis-tecnico.css'><link rel='stylesheet' href='/panel-fondo.css?v=20261110'><link rel='stylesheet' href='/tailwind.css?v=20261104'></head><body class='min-h-screen flex items-center justify-center p-4'><div id='app' class='w-full max-w-md'><div class='text-center mb-6'><div class='inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-slate-800 to-green-500 rounded-2xl mb-3'><span class='text-white text-3xl'>&#129302;</span></div><h1 class='text-2xl font-extrabold text-slate-800'>Panel de Alumnos MexTradeBot</h1><p class='text-slate-500 text-sm mt-1'>Registrate o inicia sesion para conectar tu cuenta XM y recibir tus robots</p></div><div id='regBlock'><form id='regForm' onsubmit='event.preventDefault(); handleRegSubmit(); return false;' class='bg-white rounded-2xl shadow-xl p-6 space-y-4'><div><label class='text-sm font-semibold text-slate-700'>Nombre completo</label><input required name='nombre_completo' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Correo electronico</label><input required type='email' name='correo' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Telefono de recuperacion</label><input required name='telefono_recuperacion' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Contrasena para el panel</label><div class='flex gap-2 mt-1'><input required id='password' name='password' type='text' class='flex-1 border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /><button type='button' id='genBtn' class='px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-sm font-semibold text-slate-700'>Generar</button></div><p class='text-xs text-slate-400 mt-1'>Puedes escribir la tuya o generar una automatica. Guardala, no la volveremos a mostrar.</p></div><button id='regSubmitBtn' type='submit'  class='mtb-btn w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-lg transition'>Crear mi cuenta</button><label id='mtbMayor18' class='flex items-start gap-2 text-xs text-slate-500'><input required type='checkbox' id='mtbMayor18Chk' name='mayor_18' value='1' class='mt-0.5 shrink-0' /><span>Soy mayor de 18 a&ntilde;os.</span></label><label id='mtbConsentimiento' class='flex items-start gap-2 text-xs text-slate-500'><input required type='checkbox' id='mtbAcepta' name='acepta_terminos' value='1' class='mt-0.5 shrink-0' /><span>Soy mayor de edad y acepto los <a href='/terminos-y-condiciones.html' target='_blank' rel='noopener' class='underline'>t&eacute;rminos y condiciones</a>, el <a href='/aviso-de-riesgo.html' target='_blank' rel='noopener' class='underline'>aviso de riesgo</a> y el <a href='/aviso-de-privacidad.html' target='_blank' rel='noopener' class='underline'>aviso de privacidad</a>. Entiendo que el trading conlleva riesgo de p&eacute;rdida de capital y que MexTradeBot no es asesor de inversiones.</span></label><p id='errMsg' class='text-red-600 text-sm hidden'></p></form><p class='text-center text-sm text-slate-500 mt-4'>&#191;Ya tienes cuenta? <button type='button' id='irALogin' onclick="mostrar('loginBlock')" class='text-green-600 font-semibold underline cursor-pointer'>Inicia sesion</button></p></div><div id='loginBlock' class='hidden'><form id='loginForm' onsubmit='event.preventDefault(); handleLoginSubmit(); return false;' class='bg-white rounded-2xl shadow-xl p-6 space-y-4'><div><label class='text-sm font-semibold text-slate-700'>Correo electronico</label><input required type='email' name='correo' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><div><label class='text-sm font-semibold text-slate-700'>Contrasena</label><input required name='password' type='password' class='mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500' /></div><button id='loginSubmitBtn' type='submit'  class='mtb-btn w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 rounded-lg transition'>Iniciar sesion</button><p id='loginErrMsg' class='text-red-600 text-sm hidden'></p></form><p class='text-center text-sm text-slate-500 mt-4'>&#191;No tienes cuenta? <button type='button' id='irARegistro' onclick="mostrar('regBlock')" class='text-green-600 font-semibold underline cursor-pointer'>Registrate</button></p></div></div><div id='wizard' class='hidden w-full' style='max-width:1120px'><div class='bg-white rounded-2xl shadow-xl overflow-hidden flex' style='min-height:560px'><aside class='w-56 shrink-0 border-r border-slate-200 flex flex-col p-3'><div class='mb-3 px-1'><div class='font-extrabold text-slate-800 text-sm'>MexTradeBot</div><div class='text-xs text-slate-400'>Panel de Alumnos</div></div><nav id='mtbSidebarNav' class='flex flex-col gap-1 flex-1'><button type='button' class='mtb-side-btn mtb-btn' data-page='resumen'>Resumen</button><button type='button' class='mtb-side-btn mtb-btn' data-page='catalogoTop'>Catalogo de Activos</button><button type='button' class='mtb-side-btn mtb-btn' data-page='botsProduccion' aria-current='true'>Bots en Produccion</button><button type='button' class='mtb-side-btn mtb-btn' data-page='conexionXm'>Conexion XM</button><button type='button' class='mtb-side-btn mtb-btn' data-page='calendario'>Calendario Economico</button><button type='button' class='mtb-side-btn mtb-btn' data-page='constructor'>Constructor de Bots<span class='mtb-side-pill'>Pronto</span></button><button type='button' id='glosarioBtn' class='mtb-side-btn mtb-btn'>Glosario</button><a href='https://t.me/ricardopenac' target='_blank' rel='noopener' class='mtb-side-btn mtb-btn'><svg width='18' height='18' viewBox='0 0 240 240' aria-hidden='true'><circle cx='120' cy='120' r='120' fill='#26A5E4'></circle><path fill='#fff' d='M53 118l125-48c6-2 11 1 9 10l-21 101c-2 8-7 10-14 6l-38-28-18 17c-2 2-4 4-8 4l3-40 74-67c3-3-1-4-4-2l-91 57-39-12c-8-3-8-9 2-12z'></path></svg><span>Telegram</span></a></nav></aside><div class='flex-1 min-w-0 flex flex-col'><div class='flex items-center justify-between px-6 py-4 border-b border-slate-200'><div><h1 id='pageTitulo' class='text-xl font-extrabold text-slate-800'>Bots en Produccion</h1><p id='wizardSaludo' class='text-slate-500 text-sm'></p></div><div class='flex items-center gap-4'><button type='button' class='mtb-tema-btn mtb-tema-top' data-tema-btn></button><a id='cerrarSesionBtn' href='/webhook/panel-alumnos-logout' class='mtb-btn text-sm font-semibold text-slate-500 underline'>Cerrar sesion</a></div></div><div class='p-6 flex-1 overflow-auto'><div id='page-master' hidden></div><div id='page-resumen' hidden><div id='resumenContenido' class='text-slate-400 text-sm'>Cargando resumen...</div></div><div id='page-mayordomo' class='md-root' hidden><div id='mdAviso' class='md-aviso hidden' role='status'><span id='mdAvisoTxt'></span><button type='button' id='mdAvisoAccion' class='md-btn hidden'></button></div><div class='md-grid'><section class='md-card' aria-labelledby='mdChatTit'><div class='md-cab'><h2 id='mdChatTit'>Conversa con tu Mayordomo</h2><span id='mdChip' class='md-chip' data-n=''>Cargando saldo...</span></div><p class='md-nota' style='margin-top:6px'>El Mayordomo te informa y te explica; no te recomienda operar ni te asegura resultados. Las decisiones son tuyas y el trading conlleva riesgo de p&eacute;rdida.</p><div id='mdLog' class='md-log' role='log' aria-live='polite' aria-relevant='additions' aria-label='Conversaci&oacute;n con el Mayordomo' tabindex='0'><p id='mdVacio' class='md-vacio'>Preg&uacute;ntale por tus robots, tus posiciones, tu operaci&oacute;n en vivo o c&oacute;mo funciona el panel.</p></div><p id='mdErr' class='md-err hidden' role='alert'></p><form id='mdForm' novalidate><label for='mdMsg' class='md-lbl'>Tu mensaje</label><textarea id='mdMsg' class='md-campo' rows='2' maxlength='1000' placeholder='Escribe tu pregunta. Enter env&iacute;a, Shift+Enter salta de l&iacute;nea.' aria-describedby='mdCuenta'></textarea><div class='md-pie'><span id='mdCuenta' class='md-nota' style='font-variant-numeric:tabular-nums'>0 / 1,000</span><button type='submit' id='mdEnviar' class='md-btn md-btn-p'>Enviar</button></div></form></section><div class='md-col'><section class='md-card' aria-labelledby='mdEstTit'><h2 id='mdEstTit'>Estado de cuenta</h2><p class='md-nota' style='margin-top:6px'>Solo de tus mensajes con el Mayordomo; no incluye tu membres&iacute;a ni pagos de Hotmart.</p><p id='mdPrograma' data-t='info' class='md-aviso hidden' role='note' style='margin:12px 0 0'></p><dl class='md-dl'><div class='md-fila'><dt>Gratis de bienvenida</dt><dd><strong id='mdGratis'>&mdash;</strong><span id='mdGratisDet' class='md-sub'></span></dd></div><div class='md-fila'><dt>Mensajes comprados</dt><dd><strong id='mdComprado'>&mdash;</strong></dd></div><div class='md-fila md-total'><dt>Disponible hoy</dt><dd><strong id='mdTotal'>&mdash;</strong></dd></div></dl><p id='mdExplica' class='md-nota' style='margin-top:12px'></p><div class='md-acciones'><button type='button' id='mdComprar' class='md-btn md-btn-p' aria-expanded='false' aria-controls='mdPaquetes'>Comprar mensajes</button><button type='button' id='mdVerificar' class='md-btn'>Ya pagu&eacute;, verificar</button></div><div id='mdPaquetes' class='md-acciones' role='group' aria-label='Paquetes de mensajes' hidden></div><p id='mdCompraMsg' class='md-nota' style='margin-top:8px' role='status'></p><h3>Movimientos recientes</h3><ul id='mdMovs' class='md-movs'><li class='md-nota' style='padding:8px 0'>Cargando...</li></ul></section><section class='md-card' aria-labelledby='mdPerTit'><h2 id='mdPerTit'>Tus preferencias</h2><p class='md-nota' style='margin-top:6px'>El Mayordomo las usa para adaptar el tono y el nivel de sus respuestas.</p><form id='mdPerfil' novalidate><div id='mdPerCampos' class='md-campos'></div><div><label for='mdActivos' class='md-lbl'>Activos que sigues</label><input id='mdActivos' class='md-campo' type='text' autocomplete='off' autocapitalize='characters' spellcheck='false' placeholder='GOLD, EURUSD' aria-describedby='mdActivosAyuda' /><p id='mdActivosAyuda' class='md-nota' style='margin-top:4px'>Separa con comas. M&aacute;ximo 10; solo letras, n&uacute;meros, punto o guion bajo.</p></div><p id='mdPerMsg' class='md-nota' role='status'></p><button type='submit' id='mdPerGuardar' class='md-btn'>Guardar preferencias</button></form></section></div></div></div><div id='page-catalogoTop' hidden><div id='catalogoTopContenido' class='text-slate-400 text-sm'>Cargando catalogo...</div></div><div id="page-botsProduccion">
   <div class="mb-5">
     <p class="ag-eyebrow">MONITOR Y CONFIGURACIÓN</p>
     <h2 class="ag-title">Bots en Producción</h2>
@@ -1080,7 +1080,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
   // solo las temporalidades con respaldo historico (Diario y Swing); 15m, 30m, 1H y 4H no se listan
   const periods = [['Intraday D','D1'],['Swing (S)','W1'],['Swing (M)','MN1']];
   let market = new Map(), marketState='idle', marketPromise=null, selected=null, category='Todos', search='', activePage='catalogoTop', activePeriod='Intraday D', initialized=false, catEstrategiasVista='lista';
-  const titles = {catalogoTop:'Catálogo de activos',catalogoEstrategias:'Catálogo de estrategias',resumen:'Resumen',botsProduccion:'Bots en operación',master:'Master Trader',backtester:'Backtester',analisis:'Análisis técnico',validaciones:'Mis validaciones',constructor:'Constructor de bots',calendario:'Calendario económico',conexionXm:'Conexión XM',ficha:'Ficha del activo'};
+  const titles = {catalogoTop:'Catálogo de activos',catalogoEstrategias:'Catálogo de estrategias',resumen:'Resumen',mayordomo:'Mayordomo MTB',botsProduccion:'Bots en operación',master:'Master Trader',backtester:'Backtester',analisis:'Análisis técnico',validaciones:'Mis validaciones',constructor:'Constructor de bots',calendario:'Calendario económico',conexionXm:'Conexión XM',ficha:'Ficha del activo'};
   const el=id=>document.getElementById(id);
   const escape=window.esc;
   const known=s=>universe.find(a=>a.symbol===s);
@@ -1208,6 +1208,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
     if(page==='catalogoTop'){renderCatalog();loadMarket();}
     else if(page==='ficha'){renderDetail();loadMarket();}
     else if(page==='constructor'){if(selected)window.mtbSimboloPreseleccionado=selected;el('page-constructor').innerHTML='<p class="ag-eyebrow">ESTRATEGIAS</p><h2 class="ag-title">Personaliza tu robot</h2><p class="ag-muted">Elige activo, temporalidad, modo y monto a operar. El stop loss, take profit y lotaje los define el Master Trader; tu robot sale listo para MT5 con tu licencia.</p><div class="ag-controls" style="margin-top:20px"><button type="button" class="ag-btn ag-primary" data-ficha-simbolo="'+escape(selected||'')+'">Abrir ficha de descarga</button></div>';window.cargarPersonalizado();}
+    else if(page==='mayordomo'){ if(typeof window.mdCargar==='function')window.mdCargar(); }
     else if(page==='catalogoEstrategias'){ catEstrategiasVista='lista'; renderCatalogoEstrategias(); loadMarket(); }
     else if(page==='backtester'){ if(typeof renderQuantConnectLeanBacktester==='function')renderQuantConnectLeanBacktester('ag-backtest-slot'); }
     else if(page==='analisis'){ if(window.mtbAnalisisTecnico)window.mtbAnalisisTecnico.montar(el('page-analisis'),selected); }
@@ -1231,7 +1232,7 @@ window.cargarResumen = function(forzar){ return window.renderResumenDashboard(fo
   }
   function init(){
     const oldNav=el('mtbSidebarNav'),nav=oldNav.cloneNode(false);oldNav.replaceWith(nav);
-    const menus=[['MERCADO Y OPERACIÓN',[['catalogoTop',MTB_ICO.grid],['resumen',MTB_ICO.dash],['botsProduccion',MTB_ICO.bot]]],['ESTRATEGIAS',[['catalogoEstrategias',MTB_ICO.list],['backtester',MTB_ICO.trend],['analisis',MTB_ICO.candles],['validaciones',MTB_ICO.shield],['constructor',MTB_ICO.cpu]]],['HERRAMIENTAS Y AYUDA',[['calendario',MTB_ICO.cal],['conexionXm',MTB_ICO.swap]]]];
+    const menus=[['MERCADO Y OPERACIÓN',[['catalogoTop',MTB_ICO.grid],['resumen',MTB_ICO.dash],['mayordomo',MTB_ICO.chat],['botsProduccion',MTB_ICO.bot]]],['ESTRATEGIAS',[['catalogoEstrategias',MTB_ICO.list],['backtester',MTB_ICO.trend],['analisis',MTB_ICO.candles],['validaciones',MTB_ICO.shield],['constructor',MTB_ICO.cpu]]],['HERRAMIENTAS Y AYUDA',[['calendario',MTB_ICO.cal],['conexionXm',MTB_ICO.swap]]]];
     nav.innerHTML=menus.map(([group,items])=>`<div class="ag-nav-group">${group}</div>${items.map(([page,icon])=>`<button type="button" class="mtb-side-btn" data-page="${page}"><span class="ag-icon" aria-hidden="true">${icon}</span>${titles[page]}</button>`).join('')}`).join('')+'<button type="button" id="ag-glossary" class="mtb-side-btn"><span class="ag-icon" aria-hidden="true">'+MTB_ICO.book+'</span>Glosario</button><a href="https://t.me/ricardopenac" target="_blank" rel="noopener" class="mtb-side-btn"><span class="ag-icon" aria-hidden="true">'+MTB_ICO.send+'</span>Telegram</a>';
     const host=el('page-catalogoTop').parentElement;
     for(const name of ['backtester','analisis','validaciones','ficha','catalogoEstrategias']){const page=document.createElement('div');page.id='page-'+name;page.hidden=true;host.appendChild(page);}
@@ -1741,4 +1742,342 @@ document.addEventListener('DOMContentLoaded', function () {
   btn.addEventListener('click', function () { abrir(!aside.classList.contains('mtb-menu-abierto')); });
   aside.addEventListener('click', function (e) { if (e.target.closest('#mtbSidebarNav [data-page], #mtbSidebarNav a, #ag-glossary')) abrir(false); });
 });
+</script><style>/* Mayordomo MTB: usa los tokens --mt-* del panel (claro y oscuro). */
+.md-root{max-width:1120px}
+.md-grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1024px){.md-grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:start}}
+.md-col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.md-card{background:var(--mt-panel);border:1px solid var(--mt-line);border-radius:12px;padding:24px;min-width:0}
+@media(max-width:480px){.md-card{padding:16px}}
+.md-card h2{font-size:18px;font-weight:600;margin:0}
+.md-card h3{font-size:14px;font-weight:500;margin:22px 0 0}
+.md-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.md-nota{font-size:12px;line-height:1.55;color:var(--mt-muted);margin:0}
+.md-lbl{display:block;font-size:12px;color:var(--mt-muted);margin-bottom:5px}
+.md-chip{display:inline-flex;align-items:center;padding:4px 12px;border-radius:9999px;font-size:12px;background:var(--mt-raised);color:var(--mt-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.md-chip[data-n=bajo]{background:var(--advertencia-bg);color:var(--advertencia)}.md-chip[data-n=cero]{background:var(--perdida-bg);color:var(--perdida)}
+.md-log{display:flex;flex-direction:column;gap:10px;min-height:260px;max-height:min(52vh,460px);overflow-y:auto;padding:12px;margin:14px 0;background:var(--mt-bg);border:1px solid var(--mt-line);border-radius:10px;overscroll-behavior:contain}
+.md-msg{max-width:88%;padding:10px 14px;border-radius:12px;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.md-msg-u{align-self:flex-end;background:var(--mt-accent);color:var(--mt-accent-ink);border-bottom-right-radius:4px}
+.md-msg-a{align-self:flex-start;background:var(--mt-raised);color:var(--mt-text);border:1px solid var(--mt-line);border-bottom-left-radius:4px}
+.md-entra{opacity:0;transform:translateY(6px);transition:opacity 200ms cubic-bezier(.23,1,.32,1),transform 200ms cubic-bezier(.23,1,.32,1)}.md-entra.md-in{opacity:1;transform:none}
+.md-vacio{margin:auto;text-align:center;color:var(--mt-muted);font-size:13px;line-height:1.6;max-width:34ch}
+.md-pensando::after{content:'...';display:inline-block;overflow:hidden;vertical-align:bottom;width:0;animation:mdPuntos 1.2s steps(4,end) infinite}
+@keyframes mdPuntos{to{width:1.2em}}
+.md-campo{display:block;width:100%;min-height:44px;font-size:16px;line-height:1.4;padding:8px 12px;border:1px solid var(--mt-line);border-radius:8px;background:var(--mt-panel);color:var(--mt-text)}
+textarea.md-campo{resize:vertical;min-height:72px}
+.md-campo:focus-visible{outline:2px solid var(--mt-accent);outline-offset:2px}
+#mdForm{margin-top:12px}.md-pie{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}
+.md-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:8px;font-size:13px;font-weight:500;background:var(--mt-raised);color:var(--mt-text);border:1px solid var(--mt-line);transition:transform 160ms cubic-bezier(.23,1,.32,1),border-color 160ms ease}
+.md-btn-p{background:var(--mt-accent);color:var(--mt-accent-ink);border-color:var(--mt-accent)}
+.md-btn:active:not(:disabled){transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.md-btn:hover:not(:disabled){border-color:var(--mt-accent)}}
+.md-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.md-acciones[hidden]{display:none}
+.md-paq{flex-direction:column;align-items:flex-start;gap:0;padding:10px 14px;text-align:left}
+.md-aviso{border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--mt-raised);color:var(--mt-text);border:1px solid var(--mt-line)}
+.md-aviso[data-t=ok]{background:var(--viable-bg);color:var(--viable);border-color:var(--viable)}.md-aviso[data-t=info]{box-shadow:inset 3px 0 var(--mt-accent)}.md-aviso[data-t=error]{background:var(--perdida-bg);color:var(--perdida);border-color:var(--perdida)}
+.md-err{font-size:13px;background:var(--perdida-bg);color:var(--perdida);border:1px solid var(--perdida);border-radius:8px;padding:8px 12px;margin:0}
+.md-dl{margin:12px 0 0}
+.md-fila{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--mt-line);font-size:13px;color:var(--mt-muted)}
+.md-fila dt,.md-fila dd{margin:0}.md-fila dd{text-align:right;font-variant-numeric:tabular-nums;color:var(--mt-text)}.md-fila dd strong{font-size:15px;font-weight:600}
+.md-sub{display:block;font-size:12px;color:var(--mt-muted)}
+.md-total dt,.md-total dd strong{color:var(--mt-text)}.md-total dd strong{font-size:20px}
+.md-movs{list-style:none;margin:8px 0 0;padding:0;font-size:13px}
+.md-mov{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--mt-line);color:var(--mt-muted);align-items:baseline}
+.md-mov b{font-variant-numeric:tabular-nums;font-weight:600}.md-mas{color:var(--viable)}.md-menos{color:var(--perdida)}
+.md-ref{display:block;font-size:11px;color:var(--mt-muted);overflow-wrap:anywhere}
+#mdPerfil{margin-top:14px;display:flex;flex-direction:column;gap:14px}.md-campos{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}@media(min-width:560px){.md-campos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#mdPerGuardar{align-self:flex-start}
+@media(prefers-reduced-motion:reduce){.md-entra{transform:none;transition:opacity 150ms linear}.md-btn{transition:none}.md-pensando::after{animation:none;width:1.2em}}
+</style><script>/* Mayordomo MTB (api/mayordomo*.py): estado de cuenta, chat, preferencias y compra de mensajes.
+   Todo texto del modelo, del alumno o del libro de creditos entra al DOM con textContent, nunca como HTML.
+   El historial de la conversacion lo guarda el servidor: aqui solo se envia el mensaje nuevo. */
+(function(){
+// icono del menu (mismo trazo que MTB_ICO); el menu se arma en DOMContentLoaded, despues de este script
+(window.MTB_ICO = window.MTB_ICO || {}).chat = '<svg class="mtb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/><path d="M9 10.5h6M9 14h3.5"/></svg>';
+// Refleja la constante del servidor (mensajes gratis de bienvenida); /estado no la devuelve.
+var GRATIS_INCLUIDOS = 30, MAX_MENSAJE = 1000, MAX_ACTIVOS = 10;
+var RE_ACTIVO = /^[A-Za-z0-9._]{1,20}$/;
+var TXT_PROGRAMA = 'Los 30 mensajes gratis son para quienes compran el programa de MexTradeBot. Compra el programa para activarlos.';
+var OPCIONES = {
+  tono: ['Tono', [['formal','Formal'],['cercano','Cercano'],['directo','Directo']]],
+  nivel: ['Tu nivel', [['principiante','Principiante'],['intermedio','Intermedio'],['avanzado','Avanzado']]],
+  reportes: ['Reportes', [['ninguno','Sin reportes'],['diario','Diario'],['semanal','Semanal']]],
+  canal: ['Canal preferido', [['web','Panel web'],['telegram','Telegram']]],
+  idioma: ['Idioma', [['es','Español'],['en','English']]]
+};
+var $ = function(id){ return document.getElementById(id); };
+if (!$('page-mayordomo')) return;
+var estado = null, enChat = false, comprando = false, cargando = false, recargar = false, cargadoPerfil = false;
+var nfN = new Intl.NumberFormat('es-MX');
+var nfMxn = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+var nfMxn2 = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function el(tag, cls, txt){ var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+function num(v){ v = Number(v); return isFinite(v) ? v : 0; }
+function api(metodo, ruta, cuerpo){
+  var op = { method: metodo, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } };
+  if (cuerpo !== undefined) { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(cuerpo); }
+  return fetch('/api/v1/mayordomo/' + ruta, op).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){ return { status: r.status, data: (d && typeof d === 'object') ? d : {} }; });
+  }, function(){ return { status: 0, data: {} }; });
+}
+
+/* ---- avisos ---- */
+function aviso(tipo, texto, accion){
+  var b = $('mdAviso'), a = $('mdAvisoAccion');
+  if (!texto) { b.classList.add('hidden'); b.dataset.t = ''; return; }
+  b.dataset.t = tipo; $('mdAvisoTxt').textContent = texto;
+  a.onclick = null;
+  if (accion) { a.textContent = accion.texto; a.onclick = accion.fn; a.classList.remove('hidden'); } else a.classList.add('hidden');
+  b.classList.remove('hidden');
+}
+// Igual que el cierre de sesion del panel: recarga la raiz; sin sesion vigente queda el formulario de acceso.
+function sesionExpirada(){
+  aviso('error', 'Tu sesión expiró. Inicia sesión de nuevo para seguir.', { texto: 'Iniciar sesión', fn: function(){ window.location.replace(window.location.pathname); } });
+  ['mdEnviar','mdComprar','mdVerificar','mdPerGuardar'].forEach(function(i){ $(i).disabled = true; });
+}
+function errorChat(txt){ var e = $('mdErr'); e.textContent = txt || ''; e.classList.toggle('hidden', !txt); }
+function textoErrorChat(r){
+  var s = r.status;
+  if (s === 402) return (r.data && r.data.error === 'requiere_programa') ? TXT_PROGRAMA : 'Se acabaron tus mensajes. Compra un paquete para seguir.';
+  if (s === 413) return 'Tu mensaje es muy largo. El máximo es ' + nfN.format(num(r.data.maximo) || MAX_MENSAJE) + ' caracteres.';
+  if (s === 429) return 'Llegaste al límite por ahora; espera un poco e inténtalo de nuevo.';
+  if (s === 502) return 'El asistente no está disponible por ahora. Tu mensaje no se descontó.';
+  if (s === 503) return (r.data && r.data.error === 'gratis_agotado_hoy')
+    ? 'El asistente tiene mucha demanda hoy; intenta mañana. Tu mensaje no se descontó.'
+    : 'El asistente está en pausa por ahora. Tu mensaje no se descontó.';
+  if (s === 400) return 'Escribe un mensaje primero.';
+  if (s === 0) return 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.';
+  return 'Algo salió mal. Inténtalo de nuevo en un momento.';
+}
+
+/* ---- estado de cuenta ---- */
+var MOTIVOS = { bienvenida: 'Gratis de bienvenida', uso: 'Uso', compra: 'Compra de mensajes', reversa: 'Reembolso o contracargo', devolucion: 'Mensaje devuelto' };
+var SIN_COMPRAS = 'Las compras de mensajes aún no están disponibles.';
+function fechaCorta(iso){
+  var d = new Date(String(iso || '')); if (isNaN(d)) return '';
+  return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }).replace('.', '');
+}
+function pintarMovimientos(movs){
+  var ul = $('mdMovs'); ul.textContent = '';
+  movs = Array.isArray(movs) ? movs.slice(0, 8) : [];
+  if (!movs.length) { var v = el('li', 'md-nota', 'Todavía no hay movimientos.'); v.style.padding = '8px 0'; ul.appendChild(v); return; }
+  movs.forEach(function(m){
+    var motivo = String(m.motivo || ''), delta = num(m.delta);
+    var etiqueta = MOTIVOS[motivo] || (motivo.indexOf('ajuste') === 0 ? 'Ajuste' + motivo.slice(6) : motivo);
+    var bolsa = m.bolsa === 'gratis' ? ' (gratis)' : (m.bolsa === 'comprado' ? ' (comprados)' : '');
+    var li = el('li', 'md-mov'), desc = el('span');
+    li.appendChild(el('span', 'md-nota', fechaCorta(m.fecha)));
+    desc.appendChild(document.createTextNode(etiqueta + bolsa));
+    if (motivo === 'compra' && m.ref) desc.appendChild(el('span', 'md-ref', 'ref. de pago ' + m.ref));
+    li.appendChild(desc);
+    li.appendChild(el('b', delta >= 0 ? 'md-mas' : 'md-menos', (delta >= 0 ? '+' : '−') + nfN.format(Math.abs(delta))));
+    ul.appendChild(li);
+  });
+}
+function pintarPaquetes(){
+  var box = $('mdPaquetes'); box.textContent = '';
+  var ps = estado && Array.isArray(estado.paquetes) ? estado.paquetes : [];
+  ps.forEach(function(p){
+    var b = el('button', 'md-btn md-paq'); b.type = 'button'; b.dataset.paquete = String(p.id);
+    b.appendChild(el('strong', null, nfN.format(num(p.mensajes)) + ' mensajes'));
+    b.appendChild(el('span', 'md-sub', (Number.isInteger(num(p.mxn)) ? nfMxn : nfMxn2).format(num(p.mxn)) + ' MXN'));
+    box.appendChild(b);
+  });
+  if (!ps.length) { box.hidden = true; $('mdComprar').setAttribute('aria-expanded', 'false'); msgCompra(SIN_COMPRAS); }
+  else if ($('mdCompraMsg').textContent === SIN_COMPRAS) msgCompra('');
+  $('mdComprar').disabled = !ps.length || comprando;
+}
+function pintarEstado(e){
+  estado = e;
+  var g = num(e.gratis), c = num(e.comprado), t = num(e.total);
+  var esAlumno = e.es_alumno !== false; // false = cuenta gratis: no compro el programa, no recibe los 30
+  var incl = Math.max(GRATIS_INCLUIDOS, g), prog = $('mdPrograma');
+  prog.textContent = esAlumno ? '' : (typeof e.aviso === 'string' && e.aviso ? e.aviso : TXT_PROGRAMA);
+  prog.classList.toggle('hidden', esAlumno);
+  $('mdGratis').textContent = nfN.format(g) + ' restantes';
+  $('mdGratisDet').textContent = esAlumno ? nfN.format(incl) + ' incluidos (una sola vez) · ' + nfN.format(incl - g) + ' usados' : '';
+  $('mdComprado').textContent = nfN.format(c);
+  $('mdTotal').textContent = nfN.format(t) + (t === 1 ? ' mensaje' : ' mensajes');
+  var chip = $('mdChip');
+  chip.dataset.n = t <= 0 ? 'cero' : (t <= 10 ? 'bajo' : '');
+  chip.textContent = t <= 0 ? 'Sin mensajes' : nfN.format(t) + (t === 1 ? ' mensaje disponible' : ' mensajes disponibles');
+  $('mdExplica').textContent = t <= 0
+    ? (esAlumno ? 'Sin saldo, el Mayordomo se pausa hasta que compres un paquete.'
+                : 'Sin mensajes: el Mayordomo se activa con el programa, o con un paquete de mensajes.')
+    : (g > 0 && c > 0 ? 'Cuando se acaben los ' + nfN.format(g) + ' gratis, empiezan a usarse tus ' + nfN.format(c) + ' comprados.'
+       : 'Cada mensaje que le envías descuenta 1.');
+  pintarMovimientos(e.movimientos);
+  pintarPaquetes();
+}
+function pintarPerfil(p){
+  p = p || {};
+  Object.keys(OPCIONES).forEach(function(k){ if (typeof p[k] === 'string') $('mdP_' + k).value = p[k]; });
+  if (Array.isArray(p.activos)) $('mdActivos').value = p.activos.join(', ');
+}
+function cargar(silencioso){
+  if (cargando) { recargar = true; return Promise.resolve(); } // lo que llegue ya viejo se vuelve a pedir al terminar
+  cargando = true; recargar = false;
+  if (!silencioso && !estado) $('mdChip').textContent = 'Cargando saldo...';
+  return api('GET', 'estado').then(function(r){
+    cargando = false;
+    if (recargar) { cargar(true); }
+    if (r.status === 401) { sesionExpirada(); return; }
+    if (r.status !== 200 || typeof r.data.total === 'undefined') {
+      if (!silencioso) aviso('error', 'No pudimos cargar tu estado de cuenta.', { texto: 'Reintentar', fn: function(){ aviso('', ''); cargar(false); } });
+      return;
+    }
+    if ($('mdAviso').dataset.t === 'error') aviso('', '');
+    pintarEstado(r.data);
+    if (!cargadoPerfil) { pintarPerfil(r.data.perfil); cargadoPerfil = true; }
+  });
+}
+window.mdCargar = function(){ cargar(false); };
+
+/* ---- chat ---- */
+function agregarMensaje(rol, texto){
+  var v = $('mdVacio'); if (v) v.remove();
+  var d = el('div', 'md-msg md-entra ' + (rol === 'u' ? 'md-msg-u' : 'md-msg-a'));
+  d.appendChild(el('span', 'sr-only', rol === 'u' ? 'Tú: ' : 'Mayordomo: '));
+  d.appendChild(document.createTextNode(texto));
+  $('mdLog').appendChild(d);
+  requestAnimationFrame(function(){ d.classList.add('md-in'); });
+  $('mdLog').scrollTop = $('mdLog').scrollHeight;
+  return d;
+}
+function contador(){
+  var n = $('mdMsg').value.length, c = $('mdCuenta');
+  c.textContent = nfN.format(n) + ' / ' + nfN.format(MAX_MENSAJE);
+  c.style.color = n >= MAX_MENSAJE * 0.9 ? 'var(--perdida)' : '';
+}
+function enviar(){
+  if (enChat) return;
+  var ta = $('mdMsg'), txt = ta.value;
+  if (!txt.trim()) { errorChat('Escribe un mensaje primero.'); ta.focus(); return; }
+  if (txt.length > MAX_MENSAJE) { errorChat('Tu mensaje es muy largo. El máximo es ' + nfN.format(MAX_MENSAJE) + ' caracteres.'); return; }
+  enChat = true; errorChat(''); $('mdEnviar').disabled = true; $('mdLog').setAttribute('aria-busy', 'true');
+  var burbuja = agregarMensaje('u', txt);
+  ta.value = ''; contador();
+  var pensando = el('div', 'md-msg md-msg-a md-pensando', 'El Mayordomo está pensando');
+  $('mdLog').appendChild(pensando); $('mdLog').scrollTop = $('mdLog').scrollHeight;
+  api('POST', 'chat', { mensaje: txt }).then(function(r){ // sin historial: el servidor lo guarda
+    pensando.remove(); enChat = false; $('mdEnviar').disabled = false; $('mdLog').removeAttribute('aria-busy');
+    if (r.status === 401) { burbuja.remove(); ta.value = txt; contador(); sesionExpirada(); return; }
+    if (r.status !== 200 || typeof r.data.respuesta !== 'string') {
+      burbuja.remove(); ta.value = txt; contador(); errorChat(textoErrorChat(r));
+      if (r.status === 402) { cargar(true); $('mdComprar').focus(); } else ta.focus();
+      return;
+    }
+    agregarMensaje('a', r.data.respuesta);
+    if (r.data.saldo && estado) { estado.gratis = r.data.saldo.gratis; estado.comprado = r.data.saldo.comprado; estado.total = r.data.saldo.total; pintarEstado(estado); }
+    cargar(true);
+    ta.focus();
+  });
+}
+$('mdForm').addEventListener('submit', function(ev){ ev.preventDefault(); enviar(); });
+$('mdMsg').addEventListener('input', function(){ contador(); if ($('mdErr').textContent) errorChat(''); });
+$('mdMsg').addEventListener('keydown', function(ev){
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); enviar(); }
+});
+
+/* ---- compra y verificacion ---- */
+function msgCompra(t){ $('mdCompraMsg').textContent = t || ''; }
+function urlPagoOk(u){
+  if (typeof u !== 'string') return false;
+  if (/^https:\/\//.test(u)) return true;
+  return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && u.indexOf('http://' + location.host + '/') === 0; // solo pruebas locales
+}
+function bloquearPaquetes(si){
+  $('mdPaquetes').querySelectorAll('button').forEach(function(b){ b.disabled = si; });
+  $('mdComprar').disabled = si || !(estado && estado.paquetes && estado.paquetes.length);
+}
+function comprar(id){
+  if (comprando) return;
+  comprando = true; bloquearPaquetes(true); msgCompra('Abriendo Mercado Pago...');
+  api('POST', 'comprar', { paquete: id }).then(function(r){
+    if (r.status === 200 && urlPagoOk(r.data.init_point)) { window.location.assign(r.data.init_point); return; } // sigue bloqueado: pageshow lo libera si el alumno regresa
+    comprando = false; bloquearPaquetes(false);
+    if (r.status === 401) { msgCompra(''); sesionExpirada(); return; }
+    msgCompra(r.status === 503 ? 'El cobro no está disponible por ahora. Inténtalo más tarde.'
+      : (r.status === 400 ? 'Ese paquete ya no está disponible. Recarga el panel.'
+      : (r.status === 0 ? 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.'
+      : 'No pudimos abrir Mercado Pago. Inténtalo de nuevo.')));
+  });
+}
+function verificar(origen){
+  var b = $('mdVerificar'); b.disabled = true; msgCompra('Buscando tu pago...');
+  return api('POST', 'verificar', {}).then(function(r){
+    b.disabled = false;
+    if (r.status === 401) { msgCompra(''); sesionExpirada(); return; }
+    if (r.status === 200) {
+      var n = num(r.data.acreditados);
+      msgCompra('');
+      if (n > 0) aviso('ok', n === 1 ? 'Listo: acreditamos tu pago y ya tienes tus mensajes.' : 'Listo: acreditamos ' + n + ' pagos y ya tienes tus mensajes.');
+      else aviso('info', origen === 'regreso'
+        ? 'Todavía no vemos tu pago aprobado. Mercado Pago puede tardar unos minutos; usa “Ya pagué, verificar” en un rato.'
+        : 'No encontramos un pago nuevo aprobado. Si acabas de pagar, espera unos minutos y vuelve a intentarlo.');
+      return cargar(true);
+    }
+    msgCompra(r.status === 503 ? 'La verificación no está disponible por ahora. Inténtalo más tarde.' : 'No pudimos verificar tu pago. Inténtalo de nuevo.');
+  });
+}
+$('mdComprar').addEventListener('click', function(){
+  var box = $('mdPaquetes'), abrir = box.hidden;
+  box.hidden = !abrir; this.setAttribute('aria-expanded', String(abrir));
+  if (abrir) { var p = box.querySelector('button'); if (p) p.focus(); }
+});
+$('mdPaquetes').addEventListener('click', function(ev){ var b = ev.target.closest('[data-paquete]'); if (b) comprar(b.dataset.paquete); });
+$('mdVerificar').addEventListener('click', function(){ verificar('boton'); });
+window.addEventListener('pageshow', function(ev){ if (ev.persisted) { comprando = false; bloquearPaquetes(false); msgCompra(''); } });
+
+/* ---- preferencias ---- */
+(function(){
+  var cont = $('mdPerCampos');
+  Object.keys(OPCIONES).forEach(function(k){
+    var w = el('div'), l = el('label', 'md-lbl', OPCIONES[k][0]), s = el('select', 'md-campo');
+    s.id = 'mdP_' + k; l.htmlFor = s.id;
+    s.appendChild(new Option('Sin elegir', ''));
+    OPCIONES[k][1].forEach(function(o){ s.appendChild(new Option(o[1], o[0])); });
+    w.appendChild(l); w.appendChild(s); cont.appendChild(w);
+  });
+})();
+$('mdPerfil').addEventListener('submit', function(ev){
+  ev.preventDefault();
+  var msg = $('mdPerMsg'), body = {};
+  Object.keys(OPCIONES).forEach(function(k){ var v = $('mdP_' + k).value; if (v) body[k] = v; });
+  var crudo = $('mdActivos').value.split(/[\s,;]+/).filter(Boolean), vistos = [], malos = [];
+  crudo.forEach(function(a){ if (!RE_ACTIVO.test(a)) malos.push(a); else { a = a.toUpperCase(); if (vistos.indexOf(a) < 0) vistos.push(a); } });
+  msg.style.color = 'var(--perdida)';
+  if (malos.length) { msg.textContent = 'Revisa estos símbolos: ' + malos.slice(0, 3).join(', ') + '. Usa solo letras, números, punto o guion bajo.'; $('mdActivos').focus(); return; }
+  if (vistos.length > MAX_ACTIVOS) { msg.textContent = 'Puedes seguir hasta ' + MAX_ACTIVOS + ' activos.'; $('mdActivos').focus(); return; }
+  body.activos = vistos;
+  var b = $('mdPerGuardar'); b.disabled = true; msg.style.color = ''; msg.textContent = 'Guardando...';
+  api('POST', 'perfil', body).then(function(r){
+    b.disabled = false;
+    if (r.status === 401) { msg.textContent = ''; sesionExpirada(); return; }
+    if (r.status === 200) { msg.style.color = 'var(--viable)'; msg.textContent = 'Preferencias guardadas.'; pintarPerfil(r.data.perfil); return; }
+    msg.style.color = 'var(--perdida)'; msg.textContent = r.status === 0 ? 'No hay conexión con el servidor. Inténtalo de nuevo.' : 'No pudimos guardar tus preferencias. Inténtalo de nuevo.';
+  });
+});
+
+/* ---- regreso de Mercado Pago: el panel (/) recibe ?pago=ok|pendiente|error mas los parametros que agrega Mercado Pago
+   (collection_status, status, external_reference mtb_...). Se procesa cuando la sesion queda aceptada (tambien tras iniciar sesion aqui mismo). ---- */
+var regresoHecho = false;
+function procesarRegreso(){
+  if (regresoHecho) return;
+  var u = new URL(window.location.href), q = u.searchParams;
+  var mp = q.get('collection_status') || q.get('status') || '', pago = q.get('pago') || '', ref = q.get('external_reference') || '';
+  if (!pago && !mp && !/^mtb[:_]/.test(ref)) return;
+  if ($('wizard').classList.contains('hidden')) return; // sin sesion no se procesa; se hace al iniciar sesion
+  regresoHecho = true;
+  ['pago','collection_id','collection_status','payment_id','status','external_reference','payment_type','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id'].forEach(function(k){ q.delete(k); });
+  history.replaceState(null, '', u.pathname + (q.toString() ? '?' + q.toString() : '') + u.hash);
+  document.querySelector('#mtbSidebarNav [data-page="mayordomo"]').click(); // abre la seccion (y carga el estado)
+  if (/^(rejected|cancelled|canceled|failure)$/i.test(mp) || pago === 'error') { aviso('error', 'El pago no se completó, así que no se acreditaron mensajes. Puedes intentarlo de nuevo.'); return; }
+  verificar('regreso');
+}
+var previo = window.mtbFichaTrasSesion; // lo llama mtbAcceptSession justo despues de mostrar el panel
+window.mtbFichaTrasSesion = function(){ if (typeof previo === 'function') previo.apply(this, arguments); procesarRegreso(); };
+})();
 </script><script src="/legal.js?v=20261107" defer></script><script src="/panel-fondo.js?v=20261107" defer></script><script src='/vendor/lightweight-charts/lightweight-charts.standalone.production.js'></script><script src='/analisis-tecnico.js'></script><script>(function(){function claro(){return document.documentElement.getAttribute('data-theme')==='light'}function pintar(){var c=claro();document.querySelectorAll('[data-tema-btn]').forEach(function(b){var est=c?'c':'o';if(b.getAttribute('data-estado')===est)return;b.setAttribute('data-estado',est);b.innerHTML='<span class="ag-icon" aria-hidden="true">'+(c?MTB_ICO.moon:MTB_ICO.sun)+'</span>'+(c?'Apariencia: noche':'Apariencia: día');b.setAttribute('aria-label',c?'Cambiar a apariencia de noche':'Cambiar a apariencia de día')})}function poner(t){document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('mtb_tema',t)}catch(e){}pintar()}document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-tema-btn]');if(b)poner(claro()?'dark':'light')});new MutationObserver(pintar).observe(document.body,{childList:true,subtree:true});pintar()})();</script></body></html>
