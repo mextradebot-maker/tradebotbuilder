@@ -7,8 +7,9 @@ plaza (zoneinfo), asi el horario de verano se ajusta solo.
 Semana de forex/metales: abre domingo 17:00 Nueva York (primera vela de la semana: sesion de Australia) y cierra viernes
 17:00 Nueva York (ultima vela de la sesion de Nueva York). Cripto: 24/7.
 
-OJO: las reglas de forex, metales y cripto son las convenciones estandar; las de indices, energia y acciones son
-PROVISIONALES (`verificado: False`) hasta compararlas con los horarios reales de XM (exportar_sesiones_xm.py en el VPS).
+Los horarios se verificaron contra las velas reales de XM (exportar_sesiones_xm.py, 7 dic 2026): forex sin pausa;
+metales, petroleo, indices y JP225 abren el domingo 18:00 NY con pausa diaria 17:00-18:00 NY; Brent pausa 18:00-20:00;
+GER40/UK100 cierran el viernes 16:00 NY; NVDA y META con horario extendido 07:00-19:00 NY; GOOGL y WMT 09:30-16:00 NY.
 Los festivos de la bolsa de EE. UU. solo cubren acciones; los cierres anticipados no se modelan.
 """
 from datetime import date, datetime, time, timedelta, timezone
@@ -73,29 +74,46 @@ def _entre(t: datetime, tz, a: time, b: time, festivos=frozenset()) -> bool:
     return n.weekday() < 5 and n.date() not in festivos and a <= n.time() < b
 
 
+def _futuros_ny(t: datetime, pausa=(time(17), time(18)), abre_dom=time(18), cierra_vie=time(17)) -> bool:
+    """Horario de futuros/CFD de XM (hora de Nueva York): abre el domingo, pausa diaria de lunes a jueves, cierra el viernes."""
+    n = _local(t, NY)
+    d, h = n.weekday(), n.time()
+    if d == 5:
+        return False
+    if d == 6:
+        return h >= abre_dom
+    if d == 4:
+        return h < cierra_vie
+    return not (pausa[0] <= h < pausa[1])
+
+
+# Medido en las velas de XM (4-6 semanas, exportar_sesiones_xm.py, 7 dic 2026), en hora de Nueva York.
+_PAUSA_BRENT = (time(18), time(20))
+
+
 def abierto(simbolo: str, t: datetime) -> bool:
     """True si el mercado del activo esta abierto en el instante `t` (con zona horaria)."""
     if simbolo in CRIPTO:
         return True
-    if simbolo in FOREX or simbolo in METALES:
+    if simbolo in FOREX:  # domingo 17:00 NY -> viernes 17:00 NY, sin pausa diaria
         return _semana_forex(t)
-    if simbolo in ENERGIA or simbolo in INDICES_US:  # futuros: domingo 18:00 NY -> viernes 17:00 NY, pausa diaria 17-18
-        n = _local(t, NY)
-        if n.weekday() == 6:
-            return n.time() >= time(18)
-        return _semana_forex(t) and not _pausa_diaria_ny(t)
-    if simbolo in ACCIONES:
+    if simbolo in ("XPTUSD", "XPDUSD"):  # platino y paladio cierran el viernes 16:15 NY
+        return _futuros_ny(t, cierra_vie=time(16, 15))
+    if simbolo in ("GER40", "UK100"):  # cierran el viernes 16:00 NY
+        return _futuros_ny(t, cierra_vie=time(16))
+    if simbolo == "BRENTUSD":  # pausa diaria 18:00-20:00 NY
+        return _futuros_ny(t, pausa=_PAUSA_BRENT)
+    if simbolo in METALES or simbolo in ENERGIA or simbolo in INDICES_US or simbolo == "JP225":
+        return _futuros_ny(t)
+    if simbolo in ("GOOGL", "WMT"):  # horario regular de la bolsa
         return _entre(t, NY, time(9, 30), time(16), FESTIVOS_EEUU)
-    if simbolo == "GER40":
-        return _entre(t, BER, time(8), time(22))
-    if simbolo == "UK100":
-        return _entre(t, LON, time(1), time(22))
-    if simbolo == "JP225":  # futuros del Nikkei: casi continuo de lunes a viernes
-        return _entre(t, TOK, time(8), time(23, 59)) or _entre(t, TOK, time(0), time(6))
+    if simbolo in ("NVDA", "META"):  # con horario extendido: 07:00-19:00 NY (viernes hasta las 16:00)
+        n = _local(t, NY)
+        return _entre(t, NY, time(7), time(16) if n.weekday() == 4 else time(19), FESTIVOS_EEUU)
     raise ValueError(f"simbolo sin calendario: {simbolo!r}")
 
 
-VERIFICADO = {s: True for s in FOREX + METALES + CRIPTO}
+VERIFICADO = {s: True for s in FOREX + METALES + CRIPTO + ENERGIA + INDICES_US + ACCIONES + ("GER40", "UK100", "JP225")}  # medido en velas de XM
 
 
 def verificado(simbolo: str) -> bool:
@@ -144,7 +162,7 @@ def calendario(t: datetime | None = None) -> dict:
         "sesiones": {n: {"zona": str(tz), "abre": a.strftime("%H:%M"), "cierra": b.strftime("%H:%M")} for n, (tz, a, b) in SESIONES.items()},
         "semana_forex": {"abre": "domingo 17:00 Nueva York (primera vela: sesion de Australia)", "cierra": "viernes 17:00 Nueva York (ultima vela de Nueva York)"},
         "activos": [estado(s, t) for s in todos()],
-        "aviso": "Indices, energia y acciones tienen horarios provisionales (verificado=false) hasta compararlos con los de XM.",
+        "aviso": "Horarios medidos en las velas de XM; festivos y cierres anticipados de EE. UU. solo para acciones (los anticipados no se modelan).",
     }
 
 
@@ -158,11 +176,18 @@ def demo() -> None:
     assert abierto("EURUSD", u(2026, 7, 3, 20, 59)) and not abierto("EURUSD", u(2026, 7, 3, 21, 0))
     assert all(abierto(s, u(2026, 12, 5, 3)) for s in CRIPTO)
     # acciones: 9:30-16:00 NY lun-vie y sin festivos
-    assert abierto("NVDA", u(2026, 12, 7, 14, 30)) and not abierto("NVDA", u(2026, 12, 7, 14, 29)) and not abierto("NVDA", u(2026, 12, 7, 21, 0))
-    assert abierto("NVDA", u(2026, 7, 6, 13, 30)) and not abierto("NVDA", u(2026, 11, 26, 16, 0))
-    # futuros: pausa diaria 17-18 NY y apertura del domingo 18:00 NY
+    assert abierto("GOOGL", u(2026, 7, 6, 13, 30)) and not abierto("NVDA", u(2026, 11, 26, 16, 0))
+    # futuros de XM: pausa diaria 17-18 NY, domingo 18:00 NY, viernes 17:00 NY (medido en velas reales)
     assert not abierto("US30", u(2026, 12, 7, 22, 30)) and abierto("US30", u(2026, 12, 7, 23, 0)) and not abierto("WTIUSD", u(2026, 12, 6, 22, 30))
-    assert abierto("WTIUSD", u(2026, 12, 6, 23, 0))
+    assert abierto("WTIUSD", u(2026, 12, 6, 23, 0)) and abierto("XAUUSD", u(2026, 12, 4, 21, 59)) and not abierto("XAUUSD", u(2026, 12, 4, 22, 0))
+    assert not abierto("XAUUSD", u(2026, 12, 6, 22, 59)) and abierto("XAUUSD", u(2026, 12, 6, 23, 0)) and not abierto("JP225", u(2026, 12, 8, 22, 30))
+    assert abierto("XPTUSD", u(2026, 12, 4, 21, 14)) and not abierto("XPTUSD", u(2026, 12, 4, 21, 15))
+    assert abierto("UK100", u(2026, 12, 4, 20, 59)) and not abierto("UK100", u(2026, 12, 4, 21, 0))
+    assert abierto("BRENTUSD", u(2026, 12, 7, 22, 59)) and not abierto("BRENTUSD", u(2026, 12, 7, 23, 0)) and abierto("BRENTUSD", u(2026, 12, 8, 1, 0))
+    # NVDA/META con horario extendido (viernes hasta las 16:00 NY); GOOGL/WMT solo horario regular
+    assert abierto("NVDA", u(2026, 12, 7, 12, 0)) and not abierto("NVDA", u(2026, 12, 7, 11, 59)) and abierto("NVDA", u(2026, 12, 7, 23, 59))
+    assert abierto("META", u(2026, 12, 4, 20, 59)) and not abierto("META", u(2026, 12, 4, 21, 0)) and not abierto("GOOGL", u(2026, 12, 7, 14, 29))
+    assert abierto("GOOGL", u(2026, 12, 7, 14, 30)) and not abierto("WMT", u(2026, 12, 7, 21, 0))
     # proximos cambios
     assert proximo_cambio("EURUSD", u(2026, 12, 4, 20, 10)) == ("cierra", u(2026, 12, 4, 22, 0))
     assert proximo_cambio("EURUSD", u(2026, 12, 5, 10)) == ("abre", u(2026, 12, 6, 22, 0))
@@ -172,7 +197,7 @@ def demo() -> None:
     c = calendario(u(2026, 12, 7, 0, 30))
     assert len(c["activos"]) == 34 and set(todos()) == set(SESION_DE) | set(FOREX) | set(ENERGIA) | set(INDICES_US) | set(ACCIONES) | {"GER40", "UK100", "JP225"} | set(METALES) | set(CRIPTO)
     e = {a["simbolo"]: a for a in c["activos"]}
-    assert e["EURUSD"]["abierto"] and not e["NVDA"]["abierto"] and e["NVDA"]["sesiones"] == ["Nueva York"] and e["EURUSD"]["verificado"] and not e["NVDA"]["verificado"]
+    assert e["EURUSD"]["abierto"] and not e["NVDA"]["abierto"] and e["NVDA"]["sesiones"] == ["Nueva York"] and e["EURUSD"]["verificado"] and e["NVDA"]["verificado"]
     print("master.calendario.demo() OK")
 
 
