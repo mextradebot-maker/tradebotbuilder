@@ -17,6 +17,7 @@ UMBRAL_S = {"colector": 2700, "coordinador": 900, "motor": 900, "servidor_local"
 REVISION_S = 300
 REPETIR_S = 3600
 CANAL_ALERTAS = "C0CATH8BGH4"  # #alertas-sistema
+CHAT_TELEGRAM = "943121056"  # chat de Ricardo (el mismo del reporte T-01); LATIDOS_TELEGRAM_CHAT lo cambia
 _caidas: set[str] = set()
 
 
@@ -50,10 +51,35 @@ def _texto(pieza: str, edad: float | None) -> str:
     return f"🔴 {pieza}: sin latido hace {lapso} (limite {UMBRAL_S[pieza] // 60} min). Revisar la tarea en el VPS."
 
 
+def _telegram(texto: str) -> None:
+    """Copia del aviso a Telegram. Nunca tumba al vigilante; sin token no hace nada."""
+    token = os.environ.get("MTB_TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        return
+    try:
+        import json
+        import urllib.request
+        chat = os.environ.get("LATIDOS_TELEGRAM_CHAT", "").strip() or CHAT_TELEGRAM
+        req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", method="POST",
+                                     data=json.dumps({"chat_id": chat, "text": texto}).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            if not json.loads(r.read()).get("ok"):
+                logging.warning("latido: Telegram rechazo el aviso")
+    except Exception as e:
+        logging.warning("latido: no se pudo avisar a Telegram (%s)", type(e).__name__)
+
+
 def revisar(leer=None, avisar=None, ahora=None) -> list[str]:
     """Una vuelta del vigilante. Devuelve las piezas caidas."""
     if avisar is None:
-        from slack_avisos import avisar
+        import slack_avisos
+
+        def avisar(texto, clave=None, cada_s=0, canal=None):
+            slack_avisos.avisar(texto, clave=clave, cada_s=cada_s, canal=canal)
+            # mismo throttle que Slack: una copia por pieza y hora (ponytail: _toca es privado, mismo repo)
+            if slack_avisos._toca(clave and clave + "-tg", cada_s, time.monotonic()):
+                _telegram(texto)
     if leer is None:
         def leer():
             from persistencia.conexion import get_conn
