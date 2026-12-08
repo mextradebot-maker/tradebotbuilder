@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 UMBRAL_S = {"colector": 2700, "coordinador": 900, "motor": 900, "servidor_local": 900}
 REVISION_S = 300
 REPETIR_S = 3600
+CANAL_ALERTAS = "C0CATH8BGH4"  # #alertas-sistema
 _caidas: set[str] = set()
 
 
@@ -62,9 +63,9 @@ def revisar(leer=None, avisar=None, ahora=None) -> list[str]:
     fuera = vencidas(leer(), ahora)
     nombres = {p for p, _ in fuera}
     for pieza, edad in fuera:
-        avisar(_texto(pieza, edad), clave=f"latido-{pieza}", cada_s=REPETIR_S)
+        avisar(_texto(pieza, edad), clave=f"latido-{pieza}", cada_s=REPETIR_S, canal=CANAL_ALERTAS)
     for pieza in sorted(_caidas - nombres):
-        avisar(f"🟢 {pieza}: volvio a latir.")
+        avisar(f"🟢 {pieza}: volvio a latir.", canal=CANAL_ALERTAS)
     _caidas.clear()
     _caidas.update(nombres)
     return sorted(nombres)
@@ -105,14 +106,14 @@ def demo() -> None:
     # revisar: avisa a la que cayo, repite con throttle por clave y avisa cuando vuelve
     _caidas.clear()
     envios = []
-    av = lambda texto, clave=None, cada_s=0: envios.append((texto, clave))
+    av = lambda texto, clave=None, cada_s=0, canal=None: envios.append((texto, clave, canal))
     leer = lambda: v
     assert revisar(leer, av, t0) == ["coordinador", "motor"]
-    assert [c for _, c in envios] == ["latido-coordinador", "latido-motor"] and "6 h 0 min" in envios[0][0]
+    assert [c for _, c, _ in envios] == ["latido-coordinador", "latido-motor"] and "6 h 0 min" in envios[0][0]
     assert "NUNCA" in envios[1][0]
     envios.clear()
     todo_ok = lambda: {p: vivo(10) for p in UMBRAL_S}
-    assert revisar(todo_ok, av, t0) == [] and [t for t, _ in envios] == ["🟢 coordinador: volvio a latir.", "🟢 motor: volvio a latir."]
+    assert revisar(todo_ok, av, t0) == [] and [t for t, _, _ in envios] == ["🟢 coordinador: volvio a latir.", "🟢 motor: volvio a latir."]
     _caidas.clear()
     print("latido.demo() OK — umbrales, nunca-latio, repeticion y recuperacion funcionan")
 
