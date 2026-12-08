@@ -17,7 +17,7 @@ UMBRAL_S = {"colector": 2700, "coordinador": 900, "motor": 900, "servidor_local"
 REVISION_S = 300
 REPETIR_S = 3600
 CANAL_ALERTAS = "C0CATH8BGH4"  # #alertas-sistema
-CHAT_TELEGRAM = "943121056"  # chat de Ricardo (el mismo del reporte T-01); LATIDOS_TELEGRAM_CHAT lo cambia
+CHAT_TELEGRAM = "-1006065549771"  # canal privado "MTB Alertas Tecnicas"; LATIDOS_TELEGRAM_CHAT lo cambia
 _caidas: set[str] = set()
 
 
