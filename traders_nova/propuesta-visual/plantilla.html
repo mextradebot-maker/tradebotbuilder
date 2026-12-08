@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es-MX" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Propuesta visual · Traders Nova</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#080f1b;--panel:#101b2b;--raised:#162337;--line:#2a3a50;--text:#edf3fb;--muted:#a6b6cc;--accent:#32c7df;--accent-ink:#06242c;--aside:#0d1726;--viable:#64e6ac;--ease:cubic-bezier(.23,1,.32,1)}
+[data-theme=light]{color-scheme:light;--bg:#f4f7fb;--panel:#fff;--raised:#eaf0f7;--line:#ced8e6;--text:#0e1a2b;--muted:#4a5b72;--accent:#0a7f95;--accent-ink:#fff;--aside:#e6edf6;--viable:#0b6b4a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 'Lexend','Segoe UI',sans-serif;padding:20px}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* barra de la propuesta (no es parte del panel) */
+.pv-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:1180px;margin:0 auto 14px}
+.pv-bar b{font-weight:600}.pv-bar span{color:var(--muted);font-size:12px}
+.pv-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.pv-seg button{background:none;border:0;padding:9px 14px;font-size:12px;color:var(--muted);min-height:40px;transition:background 160ms var(--ease),color 160ms var(--ease)}
+.pv-seg button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.pv-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* marco del panel */
+.shell{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:232px minmax(0,1fr);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+aside{background:var(--aside);border-right:1px solid var(--line);padding:14px 10px 18px}
+.brand{font-weight:700;letter-spacing:-.3px;padding:6px 12px 2px}.brand i{font-style:normal;color:var(--accent)}
+.grp{font-size:9px;letter-spacing:1.4px;color:#899db9;margin:20px 12px 6px}
+.grp.tn{color:var(--accent);display:flex;justify-content:space-between;align-items:center}
+.grp.tn em{font-style:normal;letter-spacing:.4px;font-size:9px;border:1px solid var(--accent);border-radius:99px;padding:1px 7px}
+.it{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:9px 13px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:12px;text-align:left;transition:background 160ms var(--ease),transform 160ms var(--ease)}
+.it:active{transform:scale(.97)}
+.it.dim{opacity:.45;pointer-events:none}
+.it .ic{width:20px;height:20px;border:1.5px solid var(--accent);border-radius:5px;opacity:.7;flex:none}
+@media(hover:hover) and (pointer:fine){.it:not(.dim):hover{background:var(--raised)}}
+.it[aria-current=true]{background:var(--raised);box-shadow:inset 3px 0 var(--accent);color:var(--text)}
+.av{width:28px;height:28px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:1.5px solid var(--line);flex:none;transition:border-color 160ms var(--ease)}
+.it[aria-current=true] .av{border-color:var(--accent)}
+.it small{display:block;font-size:10px;color:var(--muted);opacity:.85;line-height:1.2;margin-top:1px}
+.it span.t{display:block;line-height:1.2}
+
+main{padding:28px 30px 34px;min-width:0}
+.ag-eyebrow{font-size:10px;letter-spacing:1.8px;color:var(--accent);margin:0 0 10px}
+h1.ag-title{font-size:32px;line-height:1.2;letter-spacing:-1px;margin:0 0 6px;font-weight:600}
+.muted{color:var(--muted);font-size:12px}
+
+/* tarjeta "Quién está detrás" */
+.tn-hero{display:grid;grid-template-columns:280px minmax(0,1fr);gap:30px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.tn-foto{margin:0;position:relative;border-radius:12px;overflow:hidden;align-self:start;aspect-ratio:4/5;background:var(--raised)}
+.tn-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.tn-foto::after{content:"";position:absolute;inset:auto 0 0 0;height:38%;background:linear-gradient(to top,rgba(8,15,27,.72),transparent)}
+.tn-chip{position:absolute;left:12px;bottom:12px;z-index:1;font-size:10px;letter-spacing:1.4px;font-weight:600;color:#edf3fb;border:1px solid rgba(237,243,251,.45);border-radius:99px;padding:4px 10px}
+.tn-id{display:flex;gap:14px;align-items:stretch;margin:2px 0 16px}
+.tn-bar{width:3px;border-radius:3px;background:linear-gradient(to bottom,var(--viable),var(--accent));flex:none}
+.tn-id h1{margin:0;font-size:30px;line-height:1.15;letter-spacing:-.8px;font-weight:600}
+.tn-esp{margin:4px 0 0;color:var(--accent);font-size:13px}
+.tn-lema{margin:2px 0 0;color:var(--muted);font-size:12px;font-style:italic}
+.slot{border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
+.tn-resena{padding:13px 15px;margin:0 0 18px;font-size:14px;line-height:1.65;max-width:620px}
+.tn-resena.real{border:0;padding:0;color:var(--text)}
+.tn-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.tn-stat{padding:14px 14px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.tn-stat dt{font-size:10px;letter-spacing:1px;color:var(--muted);margin:0 0 6px}
+.tn-stat dd{margin:0;font-size:30px;font-weight:600;letter-spacing:-1px;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums}
+.tn-stat dd small{font-size:12px;letter-spacing:0;font-weight:400;margin-left:4px}
+.tn-rent{grid-column:1/-1;border-style:solid}.tn-rent dd{display:flex;flex-wrap:wrap;gap:8px;opacity:1;font-size:13px;letter-spacing:0}.chip{padding:6px 12px;border:1px solid var(--accent);color:var(--text);border-radius:99px;font-weight:500;line-height:1.3}
+.tn-stat:not(.tn-rent) span{display:block;margin-top:6px;font-size:10px;color:var(--muted)}
+.tn-why{margin:0;padding:15px 17px;background:var(--bg);border-radius:10px;border-left:3px solid var(--accent)}
+.tn-why small{display:block;font-size:10px;letter-spacing:1.4px;color:var(--accent);margin-bottom:6px}
+.tn-why p{margin:0;color:var(--muted);font-style:italic;font-size:14px;line-height:1.6;max-width:600px}
+
+/* estrategias */
+.tn-sec{margin-top:30px}
+.tn-sec h3{margin:0;font-size:18px;font-weight:600}
+.tn-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.tn-est{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 0;border-bottom:1px solid var(--line)}
+.tn-est h4{margin:0 0 4px;font-size:14px;font-weight:600}
+.tn-est p{margin:0;font-size:12px;color:var(--muted);max-width:520px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:8px;font-size:12px;text-decoration:none;transition:transform 160ms var(--ease),border-color 160ms var(--ease)}
+.btn:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.btn:hover{border-color:var(--accent)}}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn[aria-disabled=true]{opacity:.55;cursor:not-allowed}.btn[aria-disabled=true]:active{transform:none}
+.aviso{margin:14px 0 0;padding:12px 15px;background:var(--raised);border-radius:8px;color:var(--muted);font-size:12px}
+.aviso a{color:var(--accent)}
+.ayuda{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:22px;padding:16px 18px;border:1px solid var(--line);border-radius:12px}
+.ayuda p{margin:0;font-size:13px}.ayuda small{display:block;color:var(--muted);font-size:12px}
+
+/* lo que necesito */
+.need{max-width:1180px;margin:18px auto 0;padding:20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.need h3{margin:0 0 4px;font-size:15px}
+.need ol{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 22px;counter-reset:n}
+.need li{counter-increment:n;font-size:12px;color:var(--muted);display:flex;gap:10px}
+.need li::before{content:counter(n);flex:none;width:20px;height:20px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);font-size:10px;display:grid;place-items:center}
+.need b{color:var(--text);font-weight:500}
+
+/* entrada al cambiar de trader: una sola vez, 220ms */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.in>*{animation:rise 220ms var(--ease) both;animation-delay:calc(var(--i,0)*40ms)}
+@media(prefers-reduced-motion:reduce){.in>*{animation:none}.it,.btn,.pv-seg button{transition:none}}
+
+@media(max-width:900px){.shell{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.tn-hero{grid-template-columns:1fr}.tn-foto{max-width:320px;width:100%}}
+@media(max-width:560px){main{padding:20px 16px}.tn-stats{grid-template-columns:1fr}.tn-hero{padding:16px}h1.ag-title{font-size:26px}.tn-id h1{font-size:26px}}
+</style>
+</head>
+<body>
+
+<div class="pv-bar">
+  <div><b>Propuesta visual · Traders Nova</b><br><span>Plantilla de la sección. Los recuadros punteados son datos que faltan por confirmar.</span></div>
+  <div class="pv-tools">
+    <div class="pv-seg" role="group" aria-label="Estado del alumno">
+      <button type="button" data-paga="1" aria-pressed="true">Alumno con membresía</button>
+      <button type="button" data-paga="0" aria-pressed="false">Sin membresía</button>
+    </div>
+    <div class="pv-seg" role="group" aria-label="Tema">
+      <button type="button" data-tema="dark" aria-pressed="true">Oscuro</button>
+      <button type="button" data-tema="light" aria-pressed="false">Claro</button>
+    </div>
+  </div>
+</div>
+
+<div class="shell">
+  <aside aria-label="Menú del panel">
+    <div class="brand">Mex<i>Trade</i>Bot</div>
+    <div class="grp">MERCADO Y OPERACIÓN</div>
+    <button class="it dim" type="button"><span class="ic"></span>Catálogo</button>
+    <button class="it dim" type="button"><span class="ic"></span>Resumen</button>
+    <div class="grp">ESTRATEGIAS</div>
+    <button class="it dim" type="button"><span class="ic"></span>Catálogo de estrategias</button>
+    <button class="it dim" type="button"><span class="ic"></span>Backtester</button>
+    <div class="grp tn">TRADERS NOVA <em>2</em></div>
+    <button class="it" type="button" data-t="eladio"><img class="av" src="__ELADIO__" alt=""><span><span class="t">Eladio Rocha</span><small>Software e IA</small></span></button>
+    <button class="it" type="button" data-t="joel"><img class="av" src="__JOEL__" alt=""><span><span class="t">Joel Sigala</span><small>Trading algorítmico</small></span></button>
+    <div class="grp">HERRAMIENTAS Y AYUDA</div>
+    <button class="it dim" type="button"><span class="ic"></span>Calendario</button>
+    <button class="it dim" type="button"><span class="ic"></span>Conexión XM</button>
+  </aside>
+  <main id="vista" aria-live="polite"></main>
+</div>
+
+<section class="need" aria-label="Datos que se necesitan por trader">
+  <h3>Lo que falta de cada trader</h3>
+  <span class="muted">Años de experiencia, rentabilidad, estrategias y reseña de Eladio y Joel ya están. Para los siguientes traders se piden los mismos datos; falta de estos dos su porqué.</span>
+  <ol>
+    <li><span><b>Foto</b> vertical, con buena luz (ya tengo la de Eladio y la de Joel).</span></li>
+                <li><span><b>¿Vive del trading?</b> Sí o no, completamente.</span></li>
+        <li><span><b>Su porqué</b>: una frase propia de por qué lo hace.</span></li>
+    <li><span><b>Lema</b> (opcional), como el de Eladio en su cartel.</span></li>
+  </ol>
+</section>
+
+<script>
+const FOTO={eladio:'__ELADIO__',joel:'__JOEL__'};
+const T={
+  eladio:{nombre:'Eladio Rocha',esp:'Ingeniería de software, IA y automatización',lema:'Construyo. Pruebo. Comparto.',rent:['Trading Algorítmico','Swing','Mixtas'],anos:'6',rentable:'4',nota:'Rentable hace 4 años',res:'Programa bots de trading, por lo que su trading es algorítmico. Combina el trading con otras actividades.'},
+  joel:{nombre:'Joel Sigala',esp:'Programa bots de trading',lema:null,rent:['Trading Algorítmico','Swing','Intraday','Reversión'],anos:'10',rentable:'6',nota:'Vive del trading desde entonces',res:'Programa bots de trading, por lo que su trading es algorítmico. Vive del trading desde hace 6 años.'}
+};
+const st={t:'eladio',paga:true};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const SLOT_ESP='<span class="slot" style="display:inline-block;padding:2px 10px;font-size:12px">Especialidad en una línea</span>';
+function stat(l,v,u,n){return `<div class="tn-stat"><dt>${l}</dt><dd>${v}${u?`<small>${u}</small>`:''}</dd><span>${n}</span></div>`}
+function render(){
+  const k=st.t,d=T[k],n=d.nombre.split(' ')[0];
+  $$('.it[data-t]').forEach(b=>b.setAttribute('aria-current',b.dataset.t===k));
+  $('#vista').className='in';
+  $('#vista').innerHTML=`
+  <article class="tn-hero" style="--i:0">
+    <figure class="tn-foto"><img src="${FOTO[k]}" alt="Foto de ${d.nombre}"><figcaption class="tn-chip">TRADER NOVA</figcaption></figure>
+    <div>
+      <p class="ag-eyebrow">TRADERS NOVA · QUIÉN ESTÁ DETRÁS</p>
+      <div class="tn-id"><span class="tn-bar"></span><div><h1>${d.nombre}</h1><p class="tn-esp">${d.esp||SLOT_ESP}</p><p class="tn-lema">${d.lema||'<span class="slot" style="display:inline-block;padding:1px 10px;font-style:normal">Lema (opcional)</span>'}</p></div></div>
+      <p class="tn-resena real">${d.res}</p>
+      <dl class="tn-stats">
+        ${stat('AÑOS DE EXPERIENCIA',d.anos,'años','Como trader')}
+        ${stat('RENTABLE DESDE HACE',d.rentable,'años',d.nota)}
+        <div class="tn-stat tn-rent"><dt>ESTRATEGIAS MÁS RENTABLES</dt><dd>${d.rent.map(x=>`<span class="chip">${x}</span>`).join('')}</dd></div>
+      </dl>
+      <blockquote class="tn-why"><small>POR QUÉ LO HACE</small><p>Una frase de ${n}, en sus propias palabras, sobre por qué hace trading.</p></blockquote>
+    </div>
+  </article>
+  <section class="tn-sec" style="--i:1">
+    <div class="tn-head"><h3>Estrategias de ${n}</h3><span class="muted">Para alumnos con membresía</span></div>
+    <div class="tn-est"><div><h4>Nombre de la estrategia</h4><p>Una línea: activo, temporalidad y para qué tipo de alumno sirve.</p></div>
+      ${st.paga?'<a class="btn pri" href="#" onclick="return false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Descargar</a>':'<span class="btn" aria-disabled="true" role="button">Con membresía</span>'}
+    </div>
+    ${st.paga?'':'<p class="aviso">Las estrategias se descargan con membresía activa. <a href="#" onclick="return false">Ver planes →</a></p>'}
+    <div class="ayuda"><div><p>¿Necesitas ayuda para conectarla?</p><small>Te asistimos por Telegram, paso a paso.</small></div><a class="btn" href="#" onclick="return false">Escribir por Telegram</a></div>
+  </section>`;
+}
+$$('.it[data-t]').forEach(b=>b.onclick=()=>{st.t=b.dataset.t;render()});
+$$('[data-paga]').forEach(b=>b.onclick=()=>{st.paga=b.dataset.paga==='1';$$('[data-paga]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
+$$('[data-tema]').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.tema;$$('[data-tema]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+render();
+</script>
+</body>
+</html>
