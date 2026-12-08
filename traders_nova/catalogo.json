@@ -1,0 +1,37 @@
+{
+  "eladio-rocha": {
+    "nombre": "Eladio Rocha",
+    "resena": "Programa bots de trading, por lo que su trading es algorítmico.",
+    "estrategias": [],
+    "foto": "/img/traders/eladio-rocha.jpg",
+    "especialidad": "Ingeniería de software, IA y automatización",
+    "lema": "Construyo. Pruebo. Comparto.",
+    "anos": 6,
+    "rentable_anos": 4,
+    "rentable_nota": "Combina el trading con otras actividades",
+    "rentables": [
+      "Trading Algorítmico",
+      "Swing",
+      "Mixtas"
+    ],
+    "porque": ""
+  },
+  "joel-sigala": {
+    "nombre": "Joel Sigala",
+    "resena": "Programa bots de trading, por lo que su trading es algorítmico.",
+    "estrategias": [],
+    "foto": "/img/traders/joel-sigala.jpg",
+    "especialidad": "Programa bots de trading",
+    "lema": "",
+    "anos": 10,
+    "rentable_anos": 8,
+    "rentable_nota": "Vive del trading desde hace 6 años",
+    "rentables": [
+      "Trading Algorítmico",
+      "Swing",
+      "Intraday",
+      "Reversión"
+    ],
+    "porque": ""
+  }
+}
