@@ -17,7 +17,7 @@ UMBRAL_S = {"colector": 2700, "coordinador": 900, "motor": 900, "servidor_local"
 REVISION_S = 300
 REPETIR_S = 3600
 CANAL_ALERTAS = "C0CATH8BGH4"  # #alertas-sistema
-CHAT_TELEGRAM = "943121056"  # chat de Ricardo (el mismo del reporte T-01); LATIDOS_TELEGRAM_CHAT lo cambia
+CHAT_TELEGRAM = "943121056"  # chat de Ricardo; el bot es OTRO (LATIDOS_TELEGRAM_TOKEN), solo tecnico; LATIDOS_TELEGRAM_CHAT lo cambia
 _caidas: set[str] = set()
 
 
@@ -53,7 +53,7 @@ def _texto(pieza: str, edad: float | None) -> str:
 
 def _telegram(texto: str) -> None:
     """Copia del aviso a Telegram. Nunca tumba al vigilante; sin token no hace nada."""
-    token = os.environ.get("MTB_TELEGRAM_BOT_TOKEN", "").strip()
+    token = os.environ.get("LATIDOS_TELEGRAM_TOKEN", "").strip()
     if not token:
         return
     try:
