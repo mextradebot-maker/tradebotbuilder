@@ -67,29 +67,35 @@ def verificar(token: str, ahora: float | None = None) -> dict | None:
 
 
 def _texto(simbolo: str, temporalidad: str, detalle: dict | None) -> str:
-    """Mensaje HTML de Telegram: que se autoriza, que sigue protegiendo al robot y como se apaga."""
+    """Mensaje HTML de Telegram: que se autoriza, como cambia el riesgo segun el monto y como se apaga.
+    Reglas vigentes (decision de Ricardo, 6 dic 2026): con monto >= $300 no hay tope de riesgo por operacion, ni stop loss, ni cierre
+    forzado, ni breakeven/trailing; con menos de $300 el tope es 10 %. Siguen los frenos de la cuenta (master/riesgo.py)."""
     from html import escape as e
 
     d = detalle or {}
     nombre = str(d.get("nombre") or f"{simbolo} {temporalidad}").replace("Master Trader - ", "")
     cuenta = d.get("cuenta")
     modo = "demo" if str(d.get("tipo") or "demo") == "demo" else str(d.get("tipo"))
-    swing = temporalidad.startswith("Swing")
-    cabecera = f"<b>Autorizacion del Master Trader</b>\n\nRobot: <b>{e(nombre)}</b>\n"
+    cabecera = f"<b>Autorización del Master Trader</b>\n\nRobot: <b>{e(nombre)}</b>\n"
     cabecera += f"Cuenta {e(modo)}{' ' + str(cuenta) if cuenta else ''} · {e(simbolo)} · {e(temporalidad)}\n\n"
     cuerpo = (
-        "<b>Que estas autorizando</b>\n"
-        f"• El Master Trader revisa el analisis de {e(simbolo)} en {e(temporalidad)} y, cuando hay una oportunidad confirmada, "
-        "le avisa a tu robot en segundos con el precio de entrada, el stop y el objetivo.\n"
-        f"• Los lotes los calcula el servidor con tu regla de riesgo: maximo {'1' if swing else '2'} % del balance por operacion.\n"
-        "• Tu robot conserva sus protecciones propias: cierre forzado al -3 %, breakeven escalonado y trailing"
-        + ("; en Swing no coloca un stop fijo en el broker y gestiona la salida con sus reglas de swing" if swing else "") + ".\n"
-        "• El Master se frena solo en la cuenta si pierde 3 % en un dia, si cae 15 % desde su maximo o tras 5 perdidas seguidas, "
-        "y reduce el riesgo a la mitad desde 3 perdidas seguidas.\n\n"
-        "<b>Que cambia</b>\n"
-        "Al activarlo, tu robot deja de consultar el analisis por su cuenta: solo opera lo que le indica el Master.\n\n"
-        "<b>Como lo apagas</b>\n"
-        "Quitando el robot del grafico en MetaTrader, o pidiendo que lo desactive desde el panel de despacho.\n\n"
+        "<b>Qué estás autorizando</b>\n"
+        f"• El Master Trader revisa el análisis de {e(simbolo)} en {e(temporalidad)} y, cuando hay una oportunidad confirmada, "
+        "le avisa a tu robot en segundos con el precio de entrada, un nivel de referencia de stop y el objetivo.\n"
+        "• Los lotes los calcula el servidor con la regla de riesgo de tu ficha y el monto que elegiste.\n\n"
+        "<b>Cómo cambia el riesgo según tu monto</b>\n"
+        "• <b>Desde 300 USD:</b> no hay tope de riesgo por operación y el robot no coloca stop loss ni usa cierre forzado, "
+        "breakeven o trailing. Una sola operación puede perder una parte grande del monto, o todo.\n"
+        "• <b>Con menos de 300 USD:</b> el riesgo por operación tiene un tope de 10 % del monto y el robot conserva sus protecciones de siempre.\n\n"
+        "<b>Frenos de la cuenta (los aplica el Master)</b>\n"
+        "• Se frena solo si la cuenta pierde 3 % en un día, si cae 15 % desde su máximo o tras 5 pérdidas seguidas, "
+        "y reduce el riesgo a la mitad desde 3 pérdidas seguidas. Máximo 5 posiciones abiertas.\n\n"
+        "<b>Qué cambia</b>\n"
+        "Al activarlo, tu robot deja de consultar el análisis por su cuenta: solo opera lo que le indica el Master.\n\n"
+        "<b>Cómo lo apagas</b>\n"
+        "Quitando el robot del gráfico en MetaTrader, o pidiendo que lo desactive desde el panel de despacho.\n\n"
+        "El trading conlleva riesgo de pérdida de capital; los resultados pasados no garantizan resultados futuros. "
+        "Esto no es asesoría financiera.\n"
         "Si no pulsas nada, no pasa nada. ¿Lo activamos?")
     return cabecera + cuerpo
 
@@ -144,10 +150,10 @@ def demo() -> None:
     assert [b["text"] for b in botones] == ["Activar", "Ahora no"] and all(b["url"].startswith("https://x.test/api/v1/master/aceptar?t=") for b in botones)
     assert "senal" not in m["text"].lower() and "señal" not in m["text"].lower()   # lenguaje neutro (politica de Ricardo)
     r = mensaje("https://x.test", 7, "XAUUSD", "Swing (M)", t0, {"nombre": "Master Trader - ORO SWING", "cuenta": 108460538, "tipo": "demo"})
-    assert r["parse_mode"] == "HTML" and "ORO SWING" in r["text"] and "108460538" in r["text"] and "maximo 1 %" in r["text"], r["text"]
-    assert "Master Trader - " not in r["text"] and "no coloca un stop fijo" in r["text"]
+    assert r["parse_mode"] == "HTML" and "ORO SWING" in r["text"] and "108460538" in r["text"] and "Desde 300 USD" in r["text"] and "cierre forzado al -3" not in r["text"], r["text"]
+    assert "Master Trader - " not in r["text"] and "Con menos de 300 USD" in r["text"] and "no es asesoría financiera" in r["text"]
     r2 = mensaje("https://x.test", 4, "EURUSD", "Scalping 15m", t0, {"nombre": "Master Trader - EUR/USD <x>", "cuenta": 1, "tipo": "demo"})
-    assert "maximo 2 %" in r2["text"] and "&lt;x&gt;" in r2["text"] and "<x>" not in r2["text"]  # escapa HTML
+    assert "Frenos de la cuenta" in r2["text"] and "&lt;x&gt;" in r2["text"] and "<x>" not in r2["text"]  # escapa HTML
     assert "Confirmar" in pagina("T", "x", t) and "Confirmar" not in pagina("T", "x")
     # evidencia: el enlace firmado lleva el chat y la huella del texto; alterarlos invalida la firma
     m2 = mensaje("https://x.test", 7, "EURUSD", "Scalping 15m", t0, chat=555)
