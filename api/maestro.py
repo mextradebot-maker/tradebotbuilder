@@ -555,7 +555,7 @@ def procesar_probar(datos: dict, headers: dict, cliente=None, libro=None, provee
         texto, ctx = conversar(mensaje.strip(), datos.get("historial") if isinstance(datos.get("historial"), list) else [], nivel, None, cliente, libro, proveedores)
     except Exception as e:
         _log.error("maestro: prueba fallo tipo=%s", type(e).__name__)
-        return 502, {"error": "no_disponible", "tipo": type(e).__name__, "detalle": str(e)[:200]}  # solo con X-Admin-Key; sin claves ni texto de usuarios
+        return 424, {"error": "no_disponible", "tipo": type(e).__name__, "detalle": str(e)[:200]}  # solo con X-Admin-Key; sin claves ni texto de usuarios
     return 200, {"respuesta": texto, "capas": ctx["capas"], "herramientas": ctx["herramientas"], "imagenes": ctx["imagenes"],
                  "sin_respuesta": ctx["sin_respuesta"]}
 
