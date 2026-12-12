@@ -172,10 +172,10 @@ def _cliente_real():
     return anthropic.Anthropic(timeout=45.0, max_retries=1)  # lee ANTHROPIC_API_KEY del entorno
 
 
-def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas, on_uso=None) -> str | None:
+def _conversar(cliente, sistema: str, msgs: list, alumno: dict, herramientas, on_uso=None, modelo: str | None = None) -> str | None:
     """Bucle manual de herramientas (tope MAX_VUELTAS). Devuelve el texto, o None si el modelo rehusa."""
     defs = herramientas.definiciones()
-    modelo = os.environ.get("MTB_MAYORDOMO_MODELO", MODELO_DEF)
+    modelo = modelo or os.environ.get("MTB_MAYORDOMO_MODELO", MODELO_DEF)
     # Haiku 5.5 no tiene fallback del lado del servidor: mandar `fallbacks`/betas de fallback es un error (docs claude-api).
     extra = {} if modelo.startswith("claude-haiku-5-5") else {"betas": [BETA_FALLBACK], "fallbacks": "default"}
     for _ in range(MAX_VUELTAS):

@@ -1,3 +1,4 @@
+import logging
 import re
 
 from .conexion import get_conn
@@ -533,6 +534,44 @@ _SQL_MAYORDOMO = [
         actualizado_en timestamptz NOT NULL DEFAULT now()
     )""",
 ]
+# Mentor / Maestro MTB (agente capacitador): conocimiento por capas, imagenes permitidas, dudas sin respuesta y uso diario.
+_SQL_MAESTRO = [
+    """CREATE TABLE IF NOT EXISTS maestro_conocimiento (
+        id bigserial PRIMARY KEY,
+        capa int NOT NULL CHECK (capa BETWEEN 1 AND 6),
+        nivel text NOT NULL CHECK (nivel IN ('publico', 'privado')),
+        fuente text NOT NULL,
+        tema text NOT NULL DEFAULT '',
+        titulo text NOT NULL,
+        texto text NOT NULL,
+        url_origen text NOT NULL DEFAULT '',
+        etiquetas text NOT NULL DEFAULT '',
+        actualizado_en timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (fuente, titulo)
+    )""",
+    """CREATE INDEX IF NOT EXISTS idx_maestro_conocimiento_fts
+        ON maestro_conocimiento USING gin (to_tsvector('spanish', titulo || ' ' || tema || ' ' || texto))""",
+    """CREATE TABLE IF NOT EXISTS maestro_imagenes (
+        clave text PRIMARY KEY,
+        nivel text NOT NULL CHECK (nivel IN ('publico', 'privado')),
+        descripcion text NOT NULL,
+        mime text NOT NULL,
+        datos bytea NOT NULL,
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+    )""",
+    """CREATE TABLE IF NOT EXISTS maestro_dudas (
+        id bigserial PRIMARY KEY,
+        nivel text NOT NULL,
+        consulta text NOT NULL,
+        creado_en timestamptz NOT NULL DEFAULT now()
+    )""",
+    """CREATE TABLE IF NOT EXISTS maestro_uso (
+        chat_id bigint NOT NULL,
+        dia date NOT NULL,
+        n int NOT NULL DEFAULT 0,
+        PRIMARY KEY (chat_id, dia)
+    )""",
+]
 _TEMPORALIDADES_SEED = ["Scalping 15m", "Scalping 30m", "Intraday 1H", "Intraday 4H", "Intraday D", "Swing (S)", "Swing (M)", "Diario"]
 # Scalping 30m: activar a mano tras medir tiempos en produccion. Diario: nunca la refresca el motor (ver arriba).
 _TEMPORALIDADES_INACTIVAS = {"Scalping 30m", "Diario"}
@@ -558,6 +597,12 @@ def aplicar() -> None:
         conn.execute("SELECT pg_advisory_xact_lock(7204042901)")
         for sql in _SQL + _SQL_MAYORDOMO + _SQL_LIMPIEZA:
             conn.execute(sql)
+        for sql in _SQL_MAESTRO:  # en savepoint: un fallo del Mentor no debe impedir el arranque de la API
+            try:
+                with conn.transaction():
+                    conn.execute(sql)
+            except Exception as e:
+                logging.getLogger("mtb.maestro").error("migracion del Mentor fallo tipo=%s", type(e).__name__)
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO catalogo_activos (simbolo, temporalidad, fecha_inicio, activo) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",

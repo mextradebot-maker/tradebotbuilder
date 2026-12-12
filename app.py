@@ -40,7 +40,7 @@ _RATE_LIMITE = int(os.environ.get("MTB_API_RATE_LIMIT", "30"))  # peticiones
 _RATE_VENTANA = int(os.environ.get("MTB_API_RATE_WINDOW", "10"))  # segundos
 _rate_lock = threading.Lock()
 _rate_marcas: dict[str, list[float]] = {}
-_CABECERAS_AUTH = ("authorization", "x-mtb-service-key", "x-admin-key", "x-hotmart-hottok", "x-signature", "cookie")  # x-signature: webhook de Mercado Pago
+_CABECERAS_AUTH = ("authorization", "x-mtb-service-key", "x-admin-key", "x-hotmart-hottok", "x-signature", "cookie", "x-telegram-bot-api-secret-token")  # x-signature: webhook de Mercado Pago; el secreto del Mentor lo valida api/maestro.py
 
 
 def _excedido(ip: str, ahora: float, limite: int = _RATE_LIMITE, ventana: int = _RATE_VENTANA) -> bool:

@@ -73,6 +73,9 @@ RUTA_LEADS = "/api/v1/leads"
 RUTA_AFILIADOS = "/api/v1/afiliados"
 RUTA_MAYORDOMO = "/api/v1/mayordomo"  # + /estado (GET) y /chat /perfil /comprar /verificar /admin /pagos (POST)
 MAX_BODY_MAYORDOMO = 64 * 1024
+RUTA_MAESTRO = "/api/v1/maestro"  # POST /telegram (webhook), /admin (importar, X-Admin-Key) y /probar (X-Admin-Key) — ver api/maestro.py
+MAX_BODY_MAESTRO = 64 * 1024
+MAX_BODY_MAESTRO_ADMIN = 12 * 1024 * 1024  # imagenes en base64
 
 
 def procesar(payload: dict) -> tuple[int, dict]:
@@ -214,6 +217,9 @@ class handler(BaseHTTPRequestHandler):
         if ruta.startswith(RUTA_MAYORDOMO + "/") and not 0 <= largo <= MAX_BODY_MAYORDOMO:
             self._responder(413, {"error": "body demasiado grande"})
             return
+        if ruta.startswith(RUTA_MAESTRO + "/") and not 0 <= largo <= (MAX_BODY_MAESTRO_ADMIN if ruta == f"{RUTA_MAESTRO}/admin" else MAX_BODY_MAESTRO):
+            self._responder(413, {"error": "body demasiado grande"})
+            return
         try:
             payload = json.loads(self.rfile.read(largo) or b"{}")
         except json.JSONDecodeError:
@@ -328,6 +334,18 @@ class handler(BaseHTTPRequestHandler):
             from api.mayordomo_pagos import procesar_verificar
 
             status, body = procesar_verificar(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAESTRO}/telegram":  # webhook de Telegram del Mentor: sin cookie; el secreto va en la cabecera y se valida adentro
+            from api.maestro import procesar_telegram
+
+            status, body = procesar_telegram(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAESTRO}/admin":
+            from api.maestro import procesar_admin as procesar_maestro_admin
+
+            status, body = procesar_maestro_admin(payload if isinstance(payload, dict) else {}, dict(self.headers))
+        elif ruta == f"{RUTA_MAESTRO}/probar":
+            from api.maestro import procesar_probar
+
+            status, body = procesar_probar(payload if isinstance(payload, dict) else {}, dict(self.headers))
         elif ruta == f"{RUTA_MAYORDOMO}/admin":
             from api.mayordomo_cuenta import procesar_admin as procesar_mayordomo_admin
 
@@ -373,7 +391,7 @@ def demo_mayordomo() -> None:
     import threading
     from http.server import ThreadingHTTPServer
 
-    from api import mayordomo, mayordomo_cuenta, mayordomo_pagos
+    from api import maestro, mayordomo, mayordomo_cuenta, mayordomo_pagos
 
     vistos: list[tuple] = []
 
@@ -385,7 +403,8 @@ def demo_mayordomo() -> None:
 
     originales = {(m, n): getattr(m, n) for m, n in [(mayordomo, "procesar_chat"), (mayordomo_cuenta, "procesar_estado"),
                   (mayordomo_cuenta, "procesar_guardar_perfil"), (mayordomo_cuenta, "procesar_admin"),
-                  (mayordomo_pagos, "procesar_comprar"), (mayordomo_pagos, "procesar_verificar"), (mayordomo_pagos, "procesar_webhook")]}
+                  (mayordomo_pagos, "procesar_comprar"), (mayordomo_pagos, "procesar_verificar"), (mayordomo_pagos, "procesar_webhook"),
+                  (maestro, "procesar_telegram"), (maestro, "procesar_admin"), (maestro, "procesar_probar")]}
     for (m, n) in originales:
         setattr(m, n, falso(n))
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -410,6 +429,14 @@ def demo_mayordomo() -> None:
         assert st == 218 and vistos[0][1][0] == {"type": "payment"}
         assert vistos[0][1][2] == {"data.id": "9001", "type": "payment"}
         assert {k.lower(): v for k, v in vistos[0][1][1].items()}["x-signature"] == "ts=1,v1=ab"
+        for accion, nombre in [("telegram", "procesar_telegram"), ("admin", "procesar_admin"), ("probar", "procesar_probar")]:  # Mentor
+            vistos.clear()
+            assert pedir("POST", f"/api/v1/maestro/{accion}", {"mensaje": "hola"}) == (218, {"ruta": nombre}), accion
+            assert vistos[0][1][0] == {"mensaje": "hola"}
+        assert pedir("POST", "/api/v1/maestro/telegram", crudo=b"x" * (MAX_BODY_MAESTRO + 1))[0] == 413
+        assert pedir("POST", "/api/v1/maestro/probar", crudo=b"x" * (MAX_BODY_MAESTRO + 1))[0] == 413
+        vistos.clear()
+        assert pedir("POST", "/api/v1/maestro/admin", crudo=json.dumps({"x": "y" * (MAX_BODY_MAESTRO + 10)}).encode()) == (218, {"ruta": "procesar_admin"})
         vistos.clear()  # tope de cuerpo: 413 sin llegar al modulo (mayordomo)
         assert pedir("POST", "/api/v1/mayordomo/pagos", crudo=b"x" * (MAX_BODY_MAYORDOMO + 1))[0] == 413
         assert pedir("POST", "/api/v1/mayordomo/chat", crudo=b"{no es json")[0] == 400
